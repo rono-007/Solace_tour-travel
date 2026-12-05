@@ -47,6 +47,7 @@ export default function TravelSite({ agencyNumber }) {
   const [selectedPackage, setSelectedPackage] = useState(null);
   const [message, setMessage] = useState('');
 
+  const main = useRef(null);
   const header = useRef(null);
   const menuButton = useRef(null);
   const party = useRef(null);
@@ -73,6 +74,25 @@ export default function TravelSite({ agencyNumber }) {
   useEffect(() => {
     if (selectedPackage) preview.current.focus();
   }, [selectedPackage]);
+
+  useEffect(() => {
+    if (!('IntersectionObserver' in window)) return;
+
+    const observer = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) continue;
+        target.classList.add('revealed');
+        observer.unobserve(target);
+      }
+    }, { threshold: 0.12 });
+
+    for (const element of main.current.querySelectorAll('[data-reveal]:not(.revealed)')) {
+      // Leave content already on screen visible when the page hydrates or filters change.
+      if (element.getBoundingClientRect().top >= window.innerHeight) observer.observe(element);
+    }
+
+    return () => observer.disconnect();
+  }, [filter]);
 
   function showPackages(value) {
     setFilter(value);
@@ -135,7 +155,7 @@ export default function TravelSite({ agencyNumber }) {
         </button>
       </header>
 
-      <main id="home">
+      <main id="home" ref={main}>
         <section className="hero">
           <div className="heroText">
             <p className="eyebrow"><em /> Welcome to Solace Tours and Travels</p>
@@ -190,12 +210,12 @@ export default function TravelSite({ agencyNumber }) {
         </form>
 
         <div className="services">
-          {services.map(([icon, title]) => <span key={title}><Icon name={icon} />{title}</span>)}
+          {services.map(([icon, title], index) => <span key={title} data-reveal style={{ '--reveal-delay': `${index * 45}ms` }}><Icon name={icon} />{title}</span>)}
         </div>
 
         <section className="collection wrap" id="packages" tabIndex={-1} ref={packages}>
           <p className="eyebrow"><em />Popular destinations</p>
-          <div className="heading">
+          <div className="heading" data-reveal>
             <h2>Explore Our Special Packages</h2>
             <button className="all" onClick={() => selectJourney('')}>View all packages <b>↗</b></button>
           </div>
@@ -203,8 +223,8 @@ export default function TravelSite({ agencyNumber }) {
             {filter !== null && `${filter ? `${filter} · ` : ''}${matches.length} ${matches.length === 1 ? 'package' : 'packages'}`}
           </p>
           <div className="cards">
-            {matches.map(({ name, caption, photo }) => (
-              <button className="card" key={name} onClick={(event) => openPreview(name, event.currentTarget)}>
+            {matches.map(({ name, caption, photo }, index) => (
+              <button className="card" key={name} data-reveal style={{ '--reveal-delay': `${index * 45}ms` }} onClick={(event) => openPreview(name, event.currentTarget)}>
                 <span className="photo">
                   <Image src={photo} alt="" fill sizes="(max-width: 650px) 88vw, (max-width: 1050px) 44vw, 25vw" />
                 </span>
@@ -223,10 +243,10 @@ export default function TravelSite({ agencyNumber }) {
 
         <section className="journeys">
           <div className="wrap">
-            <h2>Choose Your Perfect Journey</h2>
+            <h2 data-reveal>Choose Your Perfect Journey</h2>
             <div className="journeyGrid">
-              {journeys.map(([title, caption, icon]) => (
-                <button key={title} onClick={() => selectJourney(title)}>
+              {journeys.map(([title, caption, icon], index) => (
+                <button key={title} data-reveal style={{ '--reveal-delay': `${index * 45}ms` }} onClick={() => selectJourney(title)}>
                   <Icon name={icon} /><span>{title}</span><small>{caption}</small>
                 </button>
               ))}

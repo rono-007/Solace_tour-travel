@@ -399,9 +399,6 @@ h2 {
   object-fit: cover;
   transition: transform 0.3s;
 }
-.card:hover img {
-  transform: scale(1.025);
-}
 .card strong {
   display: flex;
   justify-content: space-between;
@@ -615,10 +612,76 @@ textarea {
     display: none;
   }
 }
+.btn,
+.card,
+.journeyGrid button,
+#stepper button {
+  transition: transform 180ms ease-out, background-color 180ms ease-out,
+    box-shadow 180ms ease-out;
+}
+
+.journeyGrid button,
+#stepper button {
+  border-radius: 8px;
+}
+
+.btn:is(:hover, :focus-visible) {
+  background-color: #245442;
+  box-shadow: 0 4px 12px #173d3226;
+}
+
+.journeyGrid button:is(:hover, :focus-visible),
+#stepper button:enabled:is(:hover, :focus-visible) {
+  background-color: #173d3210;
+}
+
+.card:focus-visible img {
+  transform: scale(1.025);
+}
+
+@media (hover: hover) {
+  .card:hover {
+    transform: translateY(-3px);
+  }
+
+  .card:hover img {
+    transform: scale(1.025);
+  }
+}
+
+.btn:active,
+.card:active,
+.journeyGrid button:active,
+#stepper button:enabled:active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .revealed:not(:focus-within) {
+    animation: scroll-reveal 520ms cubic-bezier(0.22, 1, 0.36, 1)
+      var(--reveal-delay, 0ms) backwards;
+  }
+
+  #preview:not([hidden]) {
+    animation: scroll-reveal 280ms ease-out;
+  }
+
+  @keyframes scroll-reveal {
+    from {
+      opacity: 0;
+      translate: 0 14px;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto !important;
     animation: none !important;
     transition: none !important;
+  }
+
+  .btn, .btn b, .all b, .card, .card img, .journeyGrid button, #stepper button {
+    transform: none !important;
   }
 }
