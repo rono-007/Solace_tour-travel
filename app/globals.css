@@ -439,6 +439,158 @@ h2 {
 .journeyGrid small {
   margin-top: 3px;
 }
+.trip-planning,
+.questions-layout {
+  display: grid;
+  align-items: start;
+  gap: clamp(24px, 6vw, 86px);
+}
+
+.trip-planning {
+  grid-template-columns: 0.95fr 1.05fr;
+  align-items: center;
+  padding-block: clamp(46px, 7vw, 96px);
+}
+
+.planning-photo {
+  position: relative;
+  min-height: 390px;
+  align-self: stretch;
+  overflow: hidden;
+  border-radius: 22px;
+}
+
+.planning-photo img {
+  object-fit: cover;
+}
+
+.planning-steps {
+  display: grid;
+  gap: 20px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.planning-steps li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.planning-steps i {
+  margin-top: 3px;
+}
+
+.planning-steps h3 {
+  margin: 0 0 4px;
+  font-size: 24px;
+}
+
+.planning-steps p,
+.question-list p,
+.contact-panel p {
+  margin: 0;
+  line-height: 1.65;
+}
+
+.planning-steps p,
+.question-list p {
+  color: #526359;
+}
+
+.travel-questions {
+  padding-block: clamp(40px, 6vw, 76px);
+  background: #eef1e9;
+}
+
+.questions-layout {
+  grid-template-columns: 0.8fr 1.2fr;
+}
+
+.question-list {
+  border-top: 1px solid var(--line);
+}
+
+.question-list details {
+  border-bottom: 1px solid var(--line);
+}
+
+.question-list summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 4px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.question-list summary::-webkit-details-marker {
+  display: none;
+}
+
+.question-list summary:focus-visible {
+  outline: 3px solid #9c691c;
+  outline-offset: 3px;
+}
+
+.question-list summary i {
+  width: 18px;
+  height: 18px;
+  transition: rotate 180ms ease-out;
+}
+
+.question-list details[open] summary i {
+  rotate: 180deg;
+}
+
+.question-list p {
+  padding: 0 24px 16px 4px;
+}
+
+.trip-contact {
+  padding-block: clamp(40px, 6vw, 76px);
+}
+
+.contact-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 22px;
+  padding: clamp(24px, 5vw, 56px);
+  border-radius: 22px;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.contact-panel p {
+  margin-top: 10px;
+}
+
+.contact-panel .btn {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.contact-panel .btn:is(:hover, :focus-visible) {
+  background: #e5ebdf;
+}
+
+@media (max-width: 760px) {
+  .trip-planning,
+  .questions-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .planning-photo {
+    min-height: 0;
+    aspect-ratio: 1.6;
+  }
+}
+
 footer {
   background: var(--ink);
   color: var(--paper);

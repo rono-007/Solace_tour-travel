@@ -24,6 +24,19 @@ const services = [
   ['leaf', 'Curated itineraries'],
 ];
 
+const planningSteps = [
+  ['map-pin', 'Tell us about your trip', 'Share your departure city, approximate dates, group size and budget. If you’re still choosing a destination, tell us what you’d like to do.'],
+  ['compass', 'Shape your itinerary', 'Discuss where to stay, which experiences to make time for, and how much sightseeing or downtime you want each day.'],
+  ['shield-check', 'Review before you book', 'Ask for a breakdown of what’s included, what costs extra, and the payment and cancellation terms for your dates.'],
+];
+
+const questions = [
+  ['Can I tailor a package?', 'Tell us which parts you’d like to change, such as the length of the trip, accommodation or activities. Options depend on the destination, dates and availability.'],
+  ['What does a package include?', 'Inclusions vary by itinerary. Ask which stays, transfers, meals and activities are covered, and whether flights, visa fees or travel insurance are separate.'],
+  ['Can I enquire before my dates are fixed?', 'Yes. Share a rough travel window and let us know how flexible you are. Exact dates will help narrow down availability and pricing.'],
+  ['What should I share for a family or group trip?', 'Include the number of adults and children, any room preferences, and any accessibility or dietary needs that could affect the itinerary.'],
+];
+
 function Icon({ name }) {
   return <i aria-hidden="true" style={{ '--icon': `url(/assets/icons/${name}.svg)` }} />;
 }
@@ -251,6 +264,54 @@ export default function TravelSite({ agencyNumber }) {
                 </button>
               ))}
             </div>
+          </div>
+        </section>
+        <section className="wrap trip-planning" aria-labelledby="planning-title">
+          <div className="planning-photo" data-reveal>
+            <Image
+              src="/assets/place-1.webp"
+              alt="Mountain landscape in Sikkim"
+              fill
+              sizes="(max-width: 760px) 88vw, (max-width: 1400px) 40vw, 540px"
+            />
+          </div>
+          <div>
+            <h2 id="planning-title" data-reveal>How to Plan Your Trip</h2>
+            <ol className="planning-steps">
+              {planningSteps.map(([icon, title, description]) => (
+                <li key={title} data-reveal>
+                  <Icon name={icon} />
+                  <div>
+                    <h3>{title}</h3>
+                    <p>{description}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section className="travel-questions" aria-labelledby="questions-title">
+          <div className="wrap questions-layout">
+            <h2 id="questions-title" data-reveal>Questions Before You Go</h2>
+            <div className="question-list">
+              {questions.map(([question, answer]) => (
+                <details key={question} data-reveal>
+                  <summary>{question}<Icon name="chevron-down" /></summary>
+                  <p>{answer}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="wrap trip-contact" aria-labelledby="contact-title">
+          <div className="contact-panel" data-reveal>
+            <div>
+              <h2 id="contact-title">Let’s Plan Your Next Trip</h2>
+              <p>Have a destination in mind? Send us your ideas on WhatsApp.</p>
+            </div>
+            <a className="btn" href={bookingLink}>Start an enquiry <b aria-hidden="true">↗</b></a>
           </div>
         </section>
       </main>
