@@ -22,6 +22,27 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: 110px;
 }
+@media (forced-colors: none) {
+  html {
+    scrollbar-color: var(--ink) var(--paper);
+  }
+
+  @supports not (scrollbar-color: auto) {
+    html::-webkit-scrollbar {
+      width: 12px;
+    }
+
+    html::-webkit-scrollbar-track {
+      background: var(--paper);
+    }
+
+    html::-webkit-scrollbar-thumb {
+      background: var(--ink);
+      border: 2px solid var(--paper);
+      border-radius: 8px;
+    }
+  }
+}
 body {
   margin: 0;
   background: var(--paper);
