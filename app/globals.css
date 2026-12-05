@@ -1,0 +1,603 @@
+@font-face {
+  font-family: Bask;
+  src: url(/assets/baskervville.woff2);
+}
+@font-face {
+  font-family: DM;
+  src: url(/assets/dm-sans.woff2);
+}
+@font-face {
+  font-family: Caveat;
+  src: url(/assets/caveat.woff2);
+}
+:root {
+  --ink: #173d32;
+  --paper: #faf9f5;
+  --line: #d7dcd3;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 110px;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    15px DM,
+    sans-serif;
+}
+a,
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button,
+select,
+a {
+  cursor: pointer;
+}
+a {
+  text-decoration: none;
+}
+button {
+  background: none;
+  border: 0;
+}
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #9c691c;
+  outline-offset: 3px;
+}
+i {
+  width: 22px;
+  height: 22px;
+  display: inline-block;
+  flex: none;
+  background: currentColor;
+  mask: var(--icon) center/contain no-repeat;
+}
+header {
+  position: sticky;
+  top: 16px;
+  z-index: 8;
+  margin: 28px auto -107px;
+  height: 72px;
+  width: min(88%, 1240px);
+  padding: 0 23px 0 30px;
+  border-radius: 50px;
+  background: #faf9f5fa;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  box-shadow: 0 3px 18px #15372b10;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand i {
+  width: 42px;
+  height: 42px;
+}
+.brand span {
+  font:
+    36px/0.84 Bask,
+    serif;
+  letter-spacing: -2px;
+}
+.brand small {
+  display: block;
+  font:
+    8px/1.6 DM,
+    sans-serif;
+  letter-spacing: 2px;
+  margin: 5px 0 0 2px;
+}
+nav {
+  display: flex;
+  gap: clamp(12px, 2vw, 32px);
+  align-items: center;
+}
+nav a,
+.all,
+footer a {
+  font-size: 13px;
+}
+nav a {
+  padding: 15px 0;
+}
+.home {
+  text-decoration: underline;
+  text-underline-offset: 7px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 22px;
+  min-height: 46px;
+  border-radius: 40px;
+  background: var(--ink);
+  color: white;
+  font-size: 14px;
+}
+.btn b,
+.all b {
+  font-size: 19px;
+  font-weight: 400;
+  transition: transform 0.16s;
+}
+.btn:hover b,
+.all:hover b,
+.btn:focus-visible b {
+  transform: translateX(3px);
+}
+.menu {
+  display: none;
+}
+.hero {
+  margin: 18px 18px 0;
+  height: clamp(510px, 40.6vw, 670px);
+  position: relative;
+  border-radius: 26px;
+  background:
+    linear-gradient(90deg, #fff9e8aa, transparent 62%),
+    url(/assets/alpine-lake.webp) center/cover;
+}
+.heroText {
+  position: absolute;
+  top: 31%;
+  left: max(7%, calc((100% - 1170px) / 2));
+  max-width: 70%;
+}
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-transform: uppercase;
+  letter-spacing: 2.7px;
+  font-size: 10px;
+  font-weight: 700;
+  margin: 0;
+}
+.eyebrow em {
+  width: 28px;
+  height: 1px;
+  background: currentColor;
+}
+h1,
+h2,
+h3 {
+  font-family: Bask, serif;
+  font-weight: 400;
+}
+h1 {
+  font-size: clamp(68px, 6vw, 96px);
+  letter-spacing: -4.5px;
+  line-height: 1.05;
+  margin: 19px 0 13px;
+}
+.intro {
+  font-size: 17px;
+  line-height: 1.55;
+  margin: 0 0 23px;
+}
+.whats {
+  border: 1.5px solid;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 17px;
+  width: 19px;
+  text-align: center;
+}
+.note {
+  position: absolute;
+  right: 14%;
+  top: 28%;
+  font:
+    34px/0.94 Caveat,
+    cursive;
+  transform: rotate(-9deg);
+  text-align: center;
+  color: #25483e;
+}
+.note span {
+  padding-left: 25px;
+}
+.note svg {
+  display: block;
+  width: 85px;
+  float: right;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-dasharray: 130;
+  animation: draw 0.55s ease-out;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 130;
+  }
+}
+.finder {
+  margin: -44px auto 0;
+  position: relative;
+  z-index: 2;
+  width: min(84%, 1170px);
+  min-height: 88px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 1fr 1fr auto;
+  gap: 16px;
+  padding: 16px 22px 16px 32px;
+  background: var(--paper);
+  border-radius: 18px;
+  box-shadow: 0 8px 25px #163d321a;
+}
+.field {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-right: 1px solid var(--line);
+  position: relative;
+}
+.field label,
+.field #party {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  text-align: left;
+  padding: 3px 0;
+  min-height: 44px;
+  width: 100%;
+  align-content: center;
+  position: relative;
+}
+.field strong,
+.field select,
+#dateText {
+  font-size: 16px;
+  font-weight: 400;
+}
+.field select {
+  background: transparent;
+  border: 0;
+  width: 95%;
+  padding: 0;
+}
+.field input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.field input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  cursor: pointer;
+}
+.field:focus-within {
+  outline: 1px solid #718479;
+  outline-offset: 3px;
+}
+.party {
+  border: 0;
+}
+#stepper {
+  position: absolute;
+  top: 100%;
+  background: var(--paper);
+  border-radius: 12px;
+  padding: 8px;
+  box-shadow: 0 4px 18px #0002;
+}
+#stepper button {
+  min-width: 44px;
+  height: 44px;
+}
+.services {
+  background: #eef1e9;
+  margin-top: -44px;
+  padding: 72px 7% 26px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-radius: 0 0 24px 24px;
+}
+.services span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 14px;
+}
+.wrap {
+  width: min(88%, 1240px);
+  margin: auto;
+}
+.collection {
+  padding: 52px 0;
+}
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin: 10px 0 24px;
+}
+h2 {
+  font-size: clamp(32px, 3.1vw, 48px);
+  letter-spacing: -1.8px;
+  line-height: 1.15;
+  margin: 0;
+}
+.all {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.cards,
+.journeyGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+}
+.card {
+  text-align: left;
+  padding: 0;
+}
+.photo {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  display: block;
+  aspect-ratio: 1.6;
+}
+.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s;
+}
+.card:hover img {
+  transform: scale(1.025);
+}
+.card strong {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 29px Bask;
+  margin: 13px 0 6px;
+}
+.card b {
+  border: 1px solid var(--line);
+  border-radius: 100%;
+  padding: 5px 8px;
+  font: 16px DM;
+}
+.card small {
+  font-size: 14px;
+  color: #526359;
+}
+.journeys,
+#preview {
+  background: #edf1e9;
+  padding: 35px 0;
+}
+.journeyGrid {
+  margin-top: 23px;
+}
+.journeyGrid button {
+  display: grid;
+  text-align: left;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 12px;
+}
+.journeyGrid i {
+  grid-row: span 2;
+  width: 25px;
+  height: 25px;
+}
+.journeyGrid small {
+  margin-top: 3px;
+}
+footer {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 27px 0;
+}
+footer .wrap {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+footer .wrap > span {
+  font: italic 24px Bask;
+}
+#preview {
+  position: relative;
+  padding: 24px;
+  border-radius: 14px;
+  margin-top: 22px;
+}
+#preview h3 {
+  font-size: 30px;
+  margin: 0 0 10px;
+}
+textarea {
+  display: block;
+  width: 100%;
+  margin: 6px 0 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.close {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  font-size: 25px;
+  width: 44px;
+  height: 44px;
+}
+@media (max-width: 1050px) {
+  nav {
+    display: none;
+  }
+  header {
+    justify-content: flex-start;
+  }
+  .topbook {
+    margin-left: auto;
+  }
+  .menu {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+  }
+  nav.open {
+    display: grid;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    background: var(--paper);
+    padding: 15px 25px;
+    border-radius: 20px;
+    gap: 0;
+  }
+  .cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .finder {
+    width: 92%;
+    gap: 9px;
+    padding: 15px;
+  }
+  .journeyGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .note {
+    right: 8%;
+  }
+}
+@media (max-width: 650px) {
+  header {
+    height: 61px;
+    width: 89%;
+    top: 10px;
+    margin: 20px auto -91px;
+    padding: 0 12px 0 18px;
+    justify-content: space-between;
+  }
+  .topbook,
+  .note,
+  .desktop {
+    display: none;
+  }
+  .brand span {
+    font-size: 30px;
+  }
+  .hero {
+    margin: 19px 8px 0;
+    height: 510px;
+    border-radius: 24px;
+    background-position: 74% center;
+    background-image:
+      linear-gradient(180deg, #fff8e9e8 12%, #fff8e9b0 49%, transparent 72%),
+      url(/assets/alpine-lake.webp);
+  }
+  .heroText {
+    top: 23%;
+    left: 6%;
+    max-width: 88%;
+  }
+  h1 {
+    font-size: clamp(44px, 12.3vw, 68px);
+    letter-spacing: -2.6px;
+  }
+  .eyebrow {
+    font-size: 9px;
+    letter-spacing: 1.8px;
+  }
+  .intro {
+    font-size: 16px;
+    max-width: 310px;
+  }
+  .finder {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: -24px;
+    padding: 18px;
+  }
+  .field:first-child,
+  .search {
+    grid-column: span 2;
+  }
+  .field:first-child {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 8px;
+  }
+  .services {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 20px;
+    padding: 67px 5% 23px;
+  }
+  .services span {
+    justify-content: flex-start;
+    font-size: 13px;
+  }
+  .heading {
+    display: block;
+  }
+  .all {
+    padding-left: 0;
+  }
+  .cards {
+    grid-template-columns: 1fr;
+    gap: 26px;
+  }
+  .collection {
+    padding: 35px 0;
+  }
+  .journeyGrid {
+    gap: 20px 10px;
+  }
+  .journeyGrid button {
+    font-size: 13px;
+  }
+  .journeyGrid small {
+    font-size: 12px;
+  }
+  footer .wrap > span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}
