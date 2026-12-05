@@ -226,7 +226,7 @@ export default function TravelSite({ agencyNumber }) {
             {matches.map(({ name, caption, photo }, index) => (
               <button className="card" key={name} data-reveal style={{ '--reveal-delay': `${index * 45}ms` }} onClick={(event) => openPreview(name, event.currentTarget)}>
                 <span className="photo">
-                  <Image src={photo} alt="" fill sizes="(max-width: 650px) 88vw, (max-width: 1050px) 44vw, 25vw" />
+                  <Image src={photo} alt="" fill sizes="(max-width: 480px) 88vw, (max-width: 1050px) calc(44vw - 10px), (max-width: 1410px) calc(22vw - 15px), 295px" />
                 </span>
                 <strong>{name}<b aria-hidden="true">↗</b></strong>
                 <small>{caption}</small>

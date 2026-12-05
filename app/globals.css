@@ -261,7 +261,7 @@ h1 {
   min-height: 88px;
   display: grid;
   align-items: center;
-  grid-template-columns: 1fr 1fr 1fr auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   gap: 16px;
   padding: 16px 22px 16px 32px;
   background: var(--paper);
@@ -269,6 +269,7 @@ h1 {
   box-shadow: 0 8px 25px #163d321a;
 }
 .field {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -323,7 +324,9 @@ h1 {
 }
 #stepper {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 4px);
+  inset-inline-end: 0;
+  white-space: nowrap;
   background: var(--paper);
   border-radius: 12px;
   padding: 8px;
@@ -500,9 +503,13 @@ textarea {
     top: calc(100% + 6px);
     right: 0;
     background: var(--paper);
-    padding: 15px 25px;
+    padding: 8px 20px;
     border-radius: 20px;
     gap: 0;
+    width: min(270px, 100%);
+    max-height: max(100px, calc(100dvh - 108px));
+    overflow-y: auto;
+    box-shadow: 0 8px 25px #163d3226;
   }
   .cards {
     grid-template-columns: repeat(2, 1fr);
@@ -517,6 +524,32 @@ textarea {
   }
   .note {
     right: 8%;
+  }
+}
+@media (max-width: 820px) {
+  .finder {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+    margin-top: -32px;
+    padding: 16px;
+  }
+  .field {
+    gap: 8px;
+  }
+  .field:nth-child(2) {
+    border-right: 0;
+  }
+  .field:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 6px;
+  }
+  .services {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+    padding: 64px 6% 24px;
+  }
+  .services span {
+    justify-content: flex-start;
   }
 }
 @media (max-width: 650px) {
@@ -538,7 +571,9 @@ textarea {
   }
   .hero {
     margin: 19px 8px 0;
-    height: 510px;
+    min-height: clamp(400px, 105vw, 500px);
+    height: auto;
+    padding: clamp(105px, 23vw, 132px) 6% 80px;
     border-radius: 24px;
     background-position: 74% center;
     background-image:
@@ -546,12 +581,11 @@ textarea {
       url(/assets/alpine-lake.webp);
   }
   .heroText {
-    top: 23%;
-    left: 6%;
-    max-width: 88%;
+    position: static;
+    max-width: none;
   }
   h1 {
-    font-size: clamp(44px, 12.3vw, 68px);
+    font-size: clamp(40px, 10.5vw, 64px);
     letter-spacing: -2.6px;
   }
   .eyebrow {
@@ -562,39 +596,20 @@ textarea {
     font-size: 16px;
     max-width: 310px;
   }
-  .finder {
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-top: -24px;
-    padding: 18px;
-  }
-  .field:first-child,
-  .search {
-    grid-column: span 2;
-  }
-  .field:first-child {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 8px;
-  }
-  .services {
-    grid-template-columns: 1fr 1fr;
-    row-gap: 20px;
-    padding: 67px 5% 23px;
-  }
-  .services span {
-    justify-content: flex-start;
-    font-size: 13px;
-  }
   .heading {
     display: block;
   }
   .all {
     padding-left: 0;
   }
+  .services span {
+    font-size: 13px;
+  }
   .cards {
-    grid-template-columns: 1fr;
-    gap: 26px;
+    gap: 20px 14px;
+  }
+  .journeyGrid button {
+    min-height: 44px;
   }
   .collection {
     padding: 35px 0;
@@ -610,6 +625,33 @@ textarea {
   }
   footer .wrap > span {
     display: none;
+  }
+}
+@media (max-width: 480px) {
+  .finder {
+    grid-template-areas:
+      "destination destination"
+      "date travellers"
+      "search search";
+  }
+  .field:first-child {
+    grid-area: destination;
+    border-right: 0;
+  }
+  .field:nth-child(2) {
+    grid-area: date;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+    padding-bottom: 0;
+  }
+  .party {
+    grid-area: travellers;
+  }
+  .search {
+    grid-area: search;
+  }
+  .cards {
+    grid-template-columns: 1fr;
   }
 }
 .btn,
