@@ -10,6 +10,7 @@ export default function EnquiryForm({
   number = "",
 }) {
   const [tripType, setTripType] = useState("round-trip");
+  const [flightNeeded, setFlightNeeded] = useState(false);
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -22,17 +23,33 @@ export default function EnquiryForm({
     const fields = Object.fromEntries(new FormData(form));
     const start = fields.departureDate || fields.checkIn;
     const end = fields.returnDate || fields.checkOut;
-    if (start && end && (service === "hotel" ? end <= start : end < start)) {
+    if (
+      start &&
+      end &&
+      (service === "hotel" || service === "tour" ? end <= start : end < start)
+    ) {
       setStatus(
-        service === "hotel"
+        service === "hotel" || service === "tour"
           ? "Check-out must be after check-in."
           : "Return date must be on or after departure.",
       );
       return;
     }
     const payload = { ...fields, service, ...context };
-    for (const key of ["travellers", "passengers", "guests", "rooms"]) {
-      if (key in payload) payload[key] = Number(payload[key]);
+    if (service === "tour") {
+      payload.flightNeeded = flightNeeded;
+    }
+    for (const key of [
+      "travellers",
+      "children",
+      "infants",
+      "passengers",
+      "guests",
+      "rooms",
+    ]) {
+      if (key in payload && payload[key] !== "") {
+        payload[key] = Number(payload[key]);
+      }
     }
     const serialized = JSON.stringify(payload);
     if (!attempt.current || attempt.current.body !== serialized)
@@ -90,34 +107,115 @@ export default function EnquiryForm({
       <form className="enquiry-form" onSubmit={submit}>
         {service === "tour" && (
           <>
+            <label>
+              Your name
+              <input
+                name="name"
+                required
+                maxLength={120}
+                autoComplete="name"
+                placeholder="Your full name"
+              />
+            </label>
             {!context.plan && (
               <label>
                 Destination
                 <input name="destinationRequest" required maxLength={120} />
               </label>
             )}
+            <div className="enquiry-row">
+              <label>
+                Check-in
+                <input
+                  name="checkIn"
+                  type="date"
+                  defaultValue={initial.date || ""}
+                />
+              </label>
+              <label>
+                Check-out
+                <input
+                  name="checkOut"
+                  type="date"
+                  defaultValue={initial.to || ""}
+                />
+              </label>
+            </div>
+            <div className="enquiry-row-3">
+              <label>
+                Adults
+                <input
+                  name="travellers"
+                  type="number"
+                  min="1"
+                  max="50"
+                  required
+                  defaultValue={Math.min(
+                    50,
+                    Math.max(1, Number(initial.travellers) || 2),
+                  )}
+                />
+              </label>
+              <label>
+                Children <small>(if any)</small>
+                <input
+                  name="children"
+                  type="number"
+                  min="0"
+                  max="50"
+                  defaultValue={Math.min(
+                    50,
+                    Math.max(0, Number(initial.children) || 0),
+                  )}
+                />
+              </label>
+              <label>
+                Infants <small>(if any)</small>
+                <input
+                  name="infants"
+                  type="number"
+                  min="0"
+                  max="20"
+                  defaultValue={Math.min(
+                    20,
+                    Math.max(0, Number(initial.infants) || 0),
+                  )}
+                />
+              </label>
+            </div>
             <label>
-              Preferred departure
-              <input
-                name="preferredDate"
-                type="date"
-                defaultValue={initial.date || ""}
-              />
+              Preferred hotel
+              <select name="hotelCategory" defaultValue="">
+                <option value="">No preference</option>
+                <option value="3 Star">3 Star</option>
+                <option value="4 Star">4 Star</option>
+                <option value="5 Star">5 Star</option>
+              </select>
             </label>
-            <label>
-              Travellers
-              <input
-                name="travellers"
-                type="number"
-                min="1"
-                max="50"
-                required
-                defaultValue={Math.min(
-                  50,
-                  Math.max(1, Number(initial.travellers) || 2),
-                )}
-              />
-            </label>
+            <div className="enquiry-ticker">
+              <label className="enquiry-check">
+                <input
+                  type="checkbox"
+                  name="flightNeeded"
+                  checked={flightNeeded}
+                  onChange={(event) => setFlightNeeded(event.target.checked)}
+                />
+                <span>
+                  Flight tickets needed
+                  <small>Include round-trip or one-way flights</small>
+                </span>
+              </label>
+              {flightNeeded && (
+                <label className="enquiry-sub">
+                  Departure city or airport <small>(optional)</small>
+                  <input
+                    name="flightOrigin"
+                    maxLength={120}
+                    placeholder="e.g. Mumbai, Delhi, London"
+                  />
+                </label>
+              )}
+            </div>
           </>
         )}
         {service === "flight" && (
@@ -226,8 +324,13 @@ export default function EnquiryForm({
           </>
         )}
         <label>
-          Notes <small>(optional)</small>
-          <textarea name="notes" maxLength={1000} rows={3} />
+          Additional notes <small>(optional)</small>
+          <textarea
+            name="notes"
+            maxLength={1000}
+            rows={3}
+            placeholder="Special requests, meal preferences, or pace..."
+          />
         </label>
         {emailMode && (
           <label>

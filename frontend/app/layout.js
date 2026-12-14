@@ -27,7 +27,11 @@ export default async function RootLayout({ children }) {
         <div id="content" tabIndex={-1}>
           {children}
         </div>
-        <SiteFooter />
+        <SiteFooter
+          types={types}
+          number={process.env.WHATSAPP_NUMBER || ""}
+          year={new Date().getUTCFullYear()}
+        />
       </body>
     </html>
   );

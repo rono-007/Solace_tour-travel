@@ -8,20 +8,31 @@ import BookingLink from "./booking-link";
 
 export default function SiteHeader({ types, number }) {
   const [open, setOpen] = useState(false);
+  const [toursOpen, setToursOpen] = useState(false);
   const header = useRef(null);
   const button = useRef(null);
+  const toursButton = useRef(null);
   const pathname = usePathname();
+
   useEffect(() => {
     function dismiss(event) {
       if (event.type === "keydown" && event.key === "Escape") {
+        if (toursOpen) {
+          setToursOpen(false);
+          toursButton.current?.focus();
+          return;
+        }
         setOpen(false);
-        if (header.current.contains(document.activeElement))
-          button.current.focus();
+        if (header.current?.contains(document.activeElement)) {
+          button.current?.focus();
+        }
       } else if (
         event.type === "click" &&
-        !header.current.contains(event.target)
-      )
+        !header.current?.contains(event.target)
+      ) {
         setOpen(false);
+        setToursOpen(false);
+      }
     }
     document.addEventListener("click", dismiss);
     document.addEventListener("keydown", dismiss);
@@ -29,7 +40,15 @@ export default function SiteHeader({ types, number }) {
       document.removeEventListener("click", dismiss);
       document.removeEventListener("keydown", dismiss);
     };
-  }, []);
+  }, [toursOpen]);
+
+  function closeAll() {
+    setOpen(false);
+    setToursOpen(false);
+  }
+
+  const isTours = pathname.startsWith("/tours");
+
   return (
     <header
       ref={header}
@@ -41,22 +60,69 @@ export default function SiteHeader({ types, number }) {
         aria-label="Main navigation"
         className={open ? "open" : undefined}
       >
-        <Link href="/" onClick={() => setOpen(false)}>
+        <Link
+          href="/"
+          className={pathname === "/" ? "nav-active" : undefined}
+          onClick={closeAll}
+        >
           Home
         </Link>
-        {types.map((type) => (
-          <Link
-            key={type.slug}
-            href={`/tours/${type.slug}`}
-            onClick={() => setOpen(false)}
+
+        <div className="nav-dropdown">
+          <button
+            ref={toursButton}
+            type="button"
+            className={
+              isTours
+                ? "nav-dropdown-trigger nav-active"
+                : "nav-dropdown-trigger"
+            }
+            aria-expanded={toursOpen}
+            aria-haspopup="true"
+            onClick={() => setToursOpen((prev) => !prev)}
           >
-            {type.label}
-          </Link>
-        ))}
-        <Link href="/flights" onClick={() => setOpen(false)}>
+            <span>Tours</span>
+            <Icon name="chevron-down" />
+          </button>
+          {toursOpen && (
+            <div className="nav-dropdown-menu" role="menu">
+              {types.map((type) => (
+                <Link
+                  key={type.slug}
+                  href={`/tours/${type.slug}`}
+                  role="menuitem"
+                  className={
+                    pathname.startsWith(`/tours/${type.slug}`)
+                      ? "nav-sub-active"
+                      : undefined
+                  }
+                  onClick={closeAll}
+                >
+                  <span className="nav-sub-icon">
+                    <Icon name={type.icon || "compass"} />
+                  </span>
+                  <span className="nav-sub-text">
+                    <strong>{type.label}</strong>
+                    {type.caption && <small>{type.caption}</small>}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <Link
+          href="/flights"
+          className={pathname === "/flights" ? "nav-active" : undefined}
+          onClick={closeAll}
+        >
           Flights
         </Link>
-        <Link href="/hotels" onClick={() => setOpen(false)}>
+        <Link
+          href="/hotels"
+          className={pathname === "/hotels" ? "nav-active" : undefined}
+          onClick={closeAll}
+        >
           Hotels
         </Link>
       </nav>

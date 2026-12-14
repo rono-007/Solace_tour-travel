@@ -78,9 +78,9 @@ export async function POST(request, { params }) {
         throw new Error("Please check " + label + ".");
       return value.trim();
     }
-    function count(value, label) {
-      if (!Number.isInteger(value) || value < 1 || value > 50)
-        throw new Error("Enter 1–50 for " + label + ".");
+    function count(value, label, min = 1) {
+      if (!Number.isInteger(value) || value < min || value > 50)
+        throw new Error(`Enter ${min}–50 for ${label}.`);
       return value;
     }
     function date(value, label) {
@@ -98,6 +98,7 @@ export async function POST(request, { params }) {
       const plan = data.plan
         ? await getPlan(data.type, data.destination, data.plan)
         : null;
+      if (data.name) lines.push("Name: " + short(data.name, "name"));
       lines.push(
         "I’d like to enquire about " +
           (plan
@@ -105,11 +106,38 @@ export async function POST(request, { params }) {
             : short(data.destinationRequest, "destination")) +
           ".",
       );
-      if (data.preferredDate)
+      const checkIn = data.checkIn ? date(data.checkIn, "check-in") : null;
+      const checkOut = data.checkOut ? date(data.checkOut, "check-out") : null;
+      if (checkIn && checkOut && checkOut <= checkIn)
+        throw new Error("Check-out must be after check-in.");
+      if (checkIn) lines.push("Check-in: " + checkIn);
+      if (checkOut) lines.push("Check-out: " + checkOut);
+      if (!checkIn && !checkOut && data.preferredDate)
         lines.push(
           "Preferred departure: " + date(data.preferredDate, "departure date"),
         );
-      lines.push("Travellers: " + count(data.travellers, "travellers"));
+      lines.push("Adults: " + count(data.travellers, "adults"));
+      if (data.children !== undefined && data.children !== "") {
+        const childrenCount = count(data.children, "children", 0);
+        if (childrenCount > 0) lines.push("Children: " + childrenCount);
+      }
+      if (data.infants !== undefined && data.infants !== "") {
+        const infantCount = count(data.infants, "infants", 0);
+        if (infantCount > 0) lines.push("Infants: " + infantCount);
+      }
+      if (data.hotelCategory) {
+        if (!["3 Star", "4 Star", "5 Star"].includes(data.hotelCategory))
+          throw new Error("Choose a valid hotel category.");
+        lines.push("Preferred hotel: " + data.hotelCategory);
+      }
+      if (typeof data.flightNeeded === "boolean") {
+        const origin = data.flightOrigin
+          ? ` (from ${short(data.flightOrigin, "departure city")})`
+          : "";
+        lines.push(
+          "Flight needed: " + (data.flightNeeded ? `Yes${origin}` : "No"),
+        );
+      }
     } else if (data.service === "flight") {
       if (!["round-trip", "one-way"].includes(data.tripType))
         throw new Error("Choose a trip type.");

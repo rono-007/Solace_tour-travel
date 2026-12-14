@@ -4,33 +4,161 @@ import Link from "next/link";
 import Media from "../../components/media";
 import Icon from "../../components/icon";
 import BookingLink from "../../components/booking-link";
+import SolaceCalendar from "../../components/solace-calendar";
 import { useEffect, useRef, useState } from "react";
 
-const services = [
-  ["shield-check", "Travel planning"],
-  ["sparkles", "Tour experiences"],
-  ["headphones", "Trip support"],
-  ["leaf", "Curated itineraries"],
+const planningSteps = [
+  [
+    "01",
+    "Share your dates & pace",
+    "Tell us where you’d like to go, who’s travelling, and how unhurried or active you want each day to feel.",
+  ],
+  [
+    "02",
+    "Receive a tailored route",
+    "Our planners shape a day-by-day itinerary with handpicked stays, transfers, and flight options.",
+  ],
+  [
+    "03",
+    "Travel with dedicated support",
+    "Confirm only what fits. From pre-departure checks to on-trip assistance, we stay one message away.",
+  ],
+];
+
+const philosophyPoints = [
+  [
+    "leaf",
+    "Unhurried pacing",
+    "Breathing room built into every day so you actually experience where you are.",
+  ],
+  [
+    "shield-check",
+    "Transparent quotes",
+    "Clear inclusions, exclusions, and timelines shared upfront before you confirm.",
+  ],
+  [
+    "sparkles",
+    "Handpicked stays",
+    "Quiet retreats, mountain lodges, and boutique hotels vetted for comfort.",
+  ],
+  [
+    "headphones",
+    "Direct planner access",
+    "Speak with a real travel specialist on WhatsApp or email—never a ticket queue.",
+  ],
+];
+
+const testimonials = [
+  {
+    quote:
+      "Sikkim unfolded at the gentlest pace. Every monastery stop and mountain transfer felt effortless from day one.",
+    author: "Ananya & Rohan M.",
+    trip: "Sikkim · 5 Days",
+  },
+  {
+    quote:
+      "We wanted quiet mornings in Ubud without packed bus schedules. Solace understood our pace on the very first call.",
+    author: "Meera K.",
+    trip: "Bali · 5 Days",
+  },
+  {
+    quote:
+      "London to Milan over twelve days could have felt exhausting, yet every train and hotel transition was seamless.",
+    author: "Vikram S.",
+    trip: "Grand Europe · 12 Days",
+  },
+  {
+    quote:
+      "Having one planner handle our Maldives lagoon stay and connecting flights saved us weeks of back-and-forth.",
+    author: "Nadia & Kabir T.",
+    trip: "Maldives · 4 Days",
+  },
+  {
+    quote:
+      "Transparent options, no pushy upsells, and thoughtful local recommendations we would never have found alone.",
+    author: "Siddharth P.",
+    trip: "Europe Highlights · 7 Days",
+  },
+];
+
+const faqs = [
+  [
+    "Can I customize an existing itinerary?",
+    "Yes. Every itinerary on Solace is a starting point—we adjust trip duration, hotel category, pace, and excursions around your dates.",
+  ],
+  [
+    "Are flights and visas included in tour packages?",
+    "Tour outlines cover suggested daily routes and stay preferences. Flights, travel insurance, and visa assistance can be quoted together when you enquire.",
+  ],
+  [
+    "How do quotes and availability confirmation work?",
+    "Once you submit an enquiry via WhatsApp or email, a planner checks live room and route availability and shares a transparent breakdown before any booking.",
+  ],
+  [
+    "How far in advance should I plan my trip?",
+    "For international routes and peak seasons, 6–10 weeks ahead gives the best stay selection, though we also accommodate shorter-notice domestic escapes.",
+  ],
+  [
+    "Can Solace arrange hotels or flights separately?",
+    "Yes. You can use our dedicated Flights and Hotels enquiry pages anytime if you only need airfare options or a handpicked stay.",
+  ],
 ];
 
 export default function TravelSite({ agencyNumber, places, types }) {
   const [stepperOpen, setStepperOpen] = useState(false);
+  const [destOpen, setDestOpen] = useState(false);
+  const [activeCal, setActiveCal] = useState(null);
   const [adults, setAdults] = useState(2);
-  const [dateText, setDateText] = useState("");
+  const [children, setChildren] = useState(0);
+  const [infants, setInfants] = useState(0);
   const [destination, setDestination] = useState("");
   const [filter, setFilter] = useState(null);
-  const [date, setDate] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
 
   const main = useRef(null);
+  const destBox = useRef(null);
+  const destButton = useRef(null);
+  const fromBox = useRef(null);
+  const fromButton = useRef(null);
+  const toBox = useRef(null);
+  const toButton = useRef(null);
   const party = useRef(null);
   const partyButton = useRef(null);
   const packages = useRef(null);
 
   const matches = places.filter(({ name }) => !filter || name === filter);
-  const partyText = adults === 1 ? "1 adult" : `${adults} adults`;
+  const partyParts = [
+    adults === 1 ? "1 adult" : `${adults} adults`,
+    ...(children > 0
+      ? [children === 1 ? "1 child" : `${children} children`]
+      : []),
+    ...(infants > 0 ? [infants === 1 ? "1 infant" : `${infants} infants`] : []),
+  ];
+  const partyText = partyParts.join(", ");
+
+  function formatShortDate(value) {
+    if (!value) return "";
+    const parsed = new Date(`${value}T00:00:00Z`);
+    if (Number.isNaN(parsed.getTime())) return "";
+    return parsed.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  }
+
   useEffect(() => {
     function handleOutsideClick(event) {
       if (!party.current.contains(event.target)) setStepperOpen(false);
+      if (!destBox.current.contains(event.target)) setDestOpen(false);
+      if (
+        !fromBox.current.contains(event.target) &&
+        !toBox.current.contains(event.target)
+      ) {
+        setActiveCal(null);
+      }
     }
 
     document.addEventListener("click", handleOutsideClick);
@@ -79,12 +207,21 @@ export default function TravelSite({ agencyNumber, places, types }) {
       if (stepperOpen) {
         setStepperOpen(false);
         partyButton.current.focus();
+      } else if (destOpen) {
+        setDestOpen(false);
+        destButton.current.focus();
+      } else if (activeCal === "from") {
+        setActiveCal(null);
+        fromButton.current.focus();
+      } else if (activeCal === "to") {
+        setActiveCal(null);
+        toButton.current.focus();
       }
     }
 
     document.addEventListener("keydown", handleEscape);
     return () => document.removeEventListener("keydown", handleEscape);
-  }, [stepperOpen]);
+  }, [stepperOpen, destOpen, activeCal]);
 
   return (
     <>
@@ -116,46 +253,160 @@ export default function TravelSite({ agencyNumber, places, types }) {
           onSubmit={(event) => {
             event.preventDefault();
             setStepperOpen(false);
+            setDestOpen(false);
+            setActiveCal(null);
             showPackages(destination);
           }}
         >
-          <div className="field">
+          <div className="field dest-field" ref={destBox}>
             <Icon name="map-pin" />
-            <label>
-              Destination
-              <select
-                value={destination}
-                onChange={(event) => setDestination(event.target.value)}
+            <button
+              type="button"
+              id="dest-trigger"
+              ref={destButton}
+              aria-controls="dest-menu"
+              aria-expanded={destOpen}
+              aria-haspopup="listbox"
+              onClick={() => {
+                setDestOpen((prev) => !prev);
+                setStepperOpen(false);
+                setActiveCal(null);
+              }}
+            >
+              <span>
+                Destination<strong>{destination || "Where to?"}</strong>
+              </span>
+              <Icon name="chevron-down" />
+            </button>
+            <div
+              id="dest-menu"
+              role="listbox"
+              aria-label="Destination"
+              hidden={!destOpen}
+            >
+              <button
+                type="button"
+                role="option"
+                aria-selected={destination === ""}
+                className={destination === "" ? "dest-option active" : "dest-option"}
+                onClick={() => {
+                  setDestination("");
+                  setDestOpen(false);
+                }}
               >
-                <option value="">Where to?</option>
-                {places.map(({ name }) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-            </label>
+                <span className="dest-thumb dest-thumb-all">
+                  <Icon name="compass" />
+                </span>
+                <span className="dest-info">
+                  <strong>All destinations</strong>
+                  <small>Browse every curated route</small>
+                </span>
+              </button>
+              {places.map(({ name, summary, coverImage }) => {
+                const selected = destination === name;
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    className={selected ? "dest-option active" : "dest-option"}
+                    onClick={() => {
+                      setDestination(name);
+                      setDestOpen(false);
+                    }}
+                  >
+                    <span className="dest-thumb">
+                      <Media image={coverImage} sizes="42px" />
+                    </span>
+                    <span className="dest-info">
+                      <strong>{name}</strong>
+                      <small>{summary}</small>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="field">
+          <div className="field" ref={fromBox}>
             <Icon name="calendar-days" />
-            <label>
-              Travel date
-              <span id="dateText">{dateText || "Select date"}</span>
-              <input
-                type="date"
-                aria-label="Travel date"
-                onChange={(event) => {
-                  setDate(event.currentTarget.value);
-                  const date = event.currentTarget.valueAsDate;
-                  setDateText(
-                    date?.toLocaleDateString(undefined, {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                      timeZone: "UTC",
-                    }) || "",
-                  );
+            <button
+              type="button"
+              className="date-trigger"
+              ref={fromButton}
+              aria-expanded={activeCal === "from"}
+              aria-controls="cal-from"
+              onClick={() => {
+                setActiveCal((prev) => (prev === "from" ? null : "from"));
+                setDestOpen(false);
+                setStepperOpen(false);
+              }}
+            >
+              <span>
+                From
+                <strong className="date-text">
+                  {fromDate ? formatShortDate(fromDate) : "Select date"}
+                </strong>
+              </span>
+              <Icon name="chevron-down" />
+            </button>
+            {activeCal === "from" && (
+              <SolaceCalendar
+                id="cal-from"
+                value={fromDate}
+                rangeStart={fromDate}
+                rangeEnd={toDate}
+                onSelect={(iso) => {
+                  setFromDate(iso);
+                  if (toDate && toDate <= iso) setToDate("");
+                  setActiveCal(null);
+                }}
+                onClear={() => {
+                  setFromDate("");
+                  setActiveCal(null);
                 }}
               />
-            </label>
+            )}
+          </div>
+          <div className="field" ref={toBox}>
+            <Icon name="calendar-days" />
+            <button
+              type="button"
+              className="date-trigger"
+              ref={toButton}
+              aria-expanded={activeCal === "to"}
+              aria-controls="cal-to"
+              onClick={() => {
+                setActiveCal((prev) => (prev === "to" ? null : "to"));
+                setDestOpen(false);
+                setStepperOpen(false);
+              }}
+            >
+              <span>
+                To
+                <strong className="date-text">
+                  {toDate ? formatShortDate(toDate) : "Select date"}
+                </strong>
+              </span>
+              <Icon name="chevron-down" />
+            </button>
+            {activeCal === "to" && (
+              <SolaceCalendar
+                id="cal-to"
+                value={toDate}
+                minDate={fromDate}
+                rangeStart={fromDate}
+                rangeEnd={toDate}
+                onSelect={(iso) => {
+                  setToDate(iso);
+                  setActiveCal(null);
+                }}
+                onClear={() => {
+                  setToDate("");
+                  setActiveCal(null);
+                }}
+              />
+            )}
           </div>
           <div className="field party" ref={party}>
             <Icon name="users" />
@@ -165,28 +416,105 @@ export default function TravelSite({ agencyNumber, places, types }) {
               ref={partyButton}
               aria-controls="stepper"
               aria-expanded={stepperOpen}
-              onClick={() => setStepperOpen(!stepperOpen)}
+              onClick={() => {
+                setStepperOpen((prev) => !prev);
+                setDestOpen(false);
+                setActiveCal(null);
+              }}
             >
-              Travellers<strong>{partyText}</strong>
+              <span>
+                Travellers<strong>{partyText}</strong>
+              </span>
+              <Icon name="chevron-down" />
             </button>
             <div id="stepper" hidden={!stepperOpen}>
-              <button
-                type="button"
-                aria-label="Remove one adult"
-                disabled={adults === 1}
-                onClick={() => setAdults((count) => Math.max(1, count - 1))}
-              >
-                −
-              </button>
-              <output>{adults}</output>
-              <button
-                type="button"
-                aria-label="Add one adult"
-                disabled={adults === 50}
-                onClick={() => setAdults((count) => Math.min(50, count + 1))}
-              >
-                +
-              </button>
+              <div className="stepper-row">
+                <div className="stepper-label">
+                  <span>Adults</span>
+                  <small>Ages 12+</small>
+                </div>
+                <div className="stepper-controls">
+                  <button
+                    type="button"
+                    aria-label="Remove one adult"
+                    disabled={adults === 1}
+                    onClick={() => setAdults((count) => Math.max(1, count - 1))}
+                  >
+                    −
+                  </button>
+                  <output>{adults}</output>
+                  <button
+                    type="button"
+                    aria-label="Add one adult"
+                    disabled={adults === 50}
+                    onClick={() =>
+                      setAdults((count) => Math.min(50, count + 1))
+                    }
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="stepper-row">
+                <div className="stepper-label">
+                  <span>Children</span>
+                  <small>Ages 2–11</small>
+                </div>
+                <div className="stepper-controls">
+                  <button
+                    type="button"
+                    aria-label="Remove one child"
+                    disabled={children === 0}
+                    onClick={() =>
+                      setChildren((count) => Math.max(0, count - 1))
+                    }
+                  >
+                    −
+                  </button>
+                  <output>{children}</output>
+                  <button
+                    type="button"
+                    aria-label="Add one child"
+                    disabled={children === 50}
+                    onClick={() =>
+                      setChildren((count) => Math.min(50, count + 1))
+                    }
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="stepper-row">
+                <div className="stepper-label">
+                  <span>Infants</span>
+                  <small>Under 2</small>
+                </div>
+                <div className="stepper-controls">
+                  <button
+                    type="button"
+                    aria-label="Remove one infant"
+                    disabled={infants === 0}
+                    onClick={() =>
+                      setInfants((count) => Math.max(0, count - 1))
+                    }
+                  >
+                    −
+                  </button>
+                  <output>{infants}</output>
+                  <button
+                    type="button"
+                    aria-label="Add one infant"
+                    disabled={infants === 20}
+                    onClick={() =>
+                      setInfants((count) => Math.min(20, count + 1))
+                    }
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
           <button className="btn search" type="submit">
@@ -194,19 +522,6 @@ export default function TravelSite({ agencyNumber, places, types }) {
             Search packages
           </button>
         </form>
-
-        <div className="services">
-          {services.map(([icon, title], index) => (
-            <span
-              key={title}
-              data-reveal
-              style={{ "--reveal-delay": `${index * 45}ms` }}
-            >
-              <Icon name={icon} />
-              {title}
-            </span>
-          ))}
-        </div>
 
         <section
           className="collection wrap"
@@ -235,7 +550,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
                 key={name}
                 data-reveal
                 style={{ "--reveal-delay": `${index * 45}ms` }}
-                href={`/tours/${type}/${slug}?date=${date}&travellers=${adults}`}
+                href={`/tours/${type}/${slug}?date=${fromDate}&to=${toDate}&travellers=${adults}&children=${children}&infants=${infants}`}
               >
                 <span className="photo">
                   <Media
@@ -255,22 +570,238 @@ export default function TravelSite({ agencyNumber, places, types }) {
 
         <section className="journeys">
           <div className="wrap">
-            <h2 data-reveal>Choose Your Perfect Journey</h2>
+            <div className="journeys-head" data-reveal>
+              <div>
+                <p className="eyebrow">
+                  <em />
+                  Travel styles
+                </p>
+                <h2>Choose Your Perfect Journey</h2>
+              </div>
+              <p className="journeys-note">Four ways to travel well.</p>
+            </div>
             <div className="journeyGrid">
               {types.map(
                 ({ label: title, slug, caption, icon = "compass" }, index) => (
                   <Link
                     key={title}
+                    className="journey-card"
                     data-reveal
                     style={{ "--reveal-delay": `${index * 45}ms` }}
                     href={`/tours/${slug}`}
                   >
-                    <Icon name={icon} />
-                    <span>{title}</span>
-                    <small>{caption}</small>
+                    <div className="journey-top">
+                      <span className="journey-icon">
+                        <Icon name={icon} />
+                      </span>
+                      <span className="journey-index">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                    </div>
+                    <div className="journey-body">
+                      <strong>{title}</strong>
+                      <small>{caption}</small>
+                    </div>
+                    <span className="journey-cta">Explore collection ↗</span>
                   </Link>
                 ),
               )}
+            </div>
+          </div>
+        </section>
+
+        <section className="spotlight-section wrap" aria-label="Flights and stays">
+          <div className="section-head" data-reveal>
+            <p className="eyebrow">
+              <em />
+              Tailored reservations
+            </p>
+            <h2>Looking for flights or a handpicked stay?</h2>
+          </div>
+          <div className="spotlight-grid">
+            <Link
+              href="/flights"
+              className="spotlight-card spotlight-light"
+              data-reveal
+            >
+              <div className="spotlight-meta">
+                <span>Flights</span>
+                <Icon name="arrow-up-right" />
+              </div>
+              <h3>Flexible Flight Routes</h3>
+              <p>
+                Round-trip, one-way, or multi-city fares timed cleanly to your
+                itinerary—without juggling dozens of tabs.
+              </p>
+              <span className="spotlight-link">Plan a flight →</span>
+            </Link>
+
+            <Link
+              href="/hotels"
+              className="spotlight-card spotlight-dark"
+              data-reveal
+              style={{ "--reveal-delay": "70ms" }}
+            >
+              <div className="spotlight-meta">
+                <span>Stays</span>
+                <Icon name="arrow-up-right" />
+              </div>
+              <h3>Handpicked Stays</h3>
+              <p>
+                Boutique retreats, mountain lodges, and lagoon villas chosen for
+                quiet comfort and thoughtful locations.
+              </p>
+              <span className="spotlight-link">Explore stays →</span>
+            </Link>
+          </div>
+        </section>
+
+        <section className="process-section wrap" aria-label="How Solace plans">
+          <div className="section-head" data-reveal>
+            <p className="eyebrow">
+              <em />
+              How it works
+            </p>
+            <h2>From first thought to boarding pass</h2>
+          </div>
+          <ol className="process-grid">
+            {planningSteps.map(([step, title, copy], index) => (
+              <li
+                key={step}
+                className="process-card"
+                data-reveal
+                style={{ "--reveal-delay": `${index * 60}ms` }}
+              >
+                <span className="process-num">{step}</span>
+                <h3>{title}</h3>
+                <p>{copy}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="philosophy-section wrap" aria-label="Why Solace">
+          <div className="philosophy-grid">
+            <div className="philosophy-media" data-reveal>
+              <div className="philosophy-photo">
+                <Media
+                  image={
+                    places[0]?.coverImage || {
+                      url: "/assets/alpine-lake.webp",
+                      alt: "Mountain lake landscape",
+                    }
+                  }
+                  sizes="(max-width: 900px) 92vw, 520px"
+                />
+              </div>
+              <p className="philosophy-note">Unhurried by design.</p>
+            </div>
+
+            <div className="philosophy-content" data-reveal>
+              <p className="eyebrow">
+                <em />
+                Why Solace
+              </p>
+              <h2>Travel without the noise</h2>
+              <p className="philosophy-lead">
+                We plan fewer, better days—leaving room for slow mornings, local
+                discoveries, and calm logistics handled quietly behind the
+                scenes.
+              </p>
+              <div className="philosophy-list">
+                {philosophyPoints.map(([icon, title, desc]) => (
+                  <div key={title} className="philosophy-item">
+                    <span className="philosophy-icon">
+                      <Icon name={icon} />
+                    </span>
+                    <div>
+                      <h3>{title}</h3>
+                      <p>{desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section
+          className="testimonials-section"
+          aria-label="Traveler testimonials"
+        >
+          <div className="wrap">
+            <div className="section-head" data-reveal>
+              <p className="eyebrow">
+                <em />
+                Traveler notes
+              </p>
+              <h2>Words from recent journeys</h2>
+            </div>
+          </div>
+
+          <div className="marquee-viewport">
+            <div className="marquee-track">
+              {[...testimonials, ...testimonials].map((item, index) => (
+                <article
+                  key={`${item.author}-${index}`}
+                  className="testimonial-card"
+                  aria-hidden={index >= testimonials.length}
+                >
+                  <blockquote>“{item.quote}”</blockquote>
+                  <div className="testimonial-author">
+                    <strong>{item.author}</strong>
+                    <span>{item.trip}</span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section
+          className="faq-section wrap"
+          aria-label="Frequently asked questions"
+        >
+          <div className="faq-grid">
+            <div className="faq-intro" data-reveal>
+              <p className="eyebrow">
+                <em />
+                Common questions
+              </p>
+              <h2>Before you enquire</h2>
+              <p>
+                Everything you need to know about how Solace tailors routes,
+                stays, and bookings.
+              </p>
+            </div>
+
+            <div className="faq-list" data-reveal>
+              {faqs.map(([question, answer]) => (
+                <details key={question} className="faq-item">
+                  <summary>
+                    <span>{question}</span>
+                    <b aria-hidden="true">+</b>
+                  </summary>
+                  <p>{answer}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="cta-section wrap" aria-label="Custom trip enquiry">
+          <div className="cta-banner" data-reveal>
+            <p className="cta-note">Somewhere else in mind?</p>
+            <h2>Have another destination in mind?</h2>
+            <p className="cta-copy">
+              Tell us where you’re dreaming of going—we’ll shape a custom route
+              from scratch around your dates and travel style.
+            </p>
+            <div className="cta-actions">
+              <BookingLink number={agencyNumber} />
+              <Link href="/hotels" className="cta-secondary">
+                Enquire about stays ↗
+              </Link>
             </div>
           </div>
         </section>

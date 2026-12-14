@@ -1,10 +1,22 @@
 import Link from "next/link";
 import { getPlan } from "../../../../../features/tours/catalogue.server";
 import Media from "../../../../../components/media";
+import Icon from "../../../../../components/icon";
 import EnquiryForm from "../../../../../features/enquiries/enquiry-form";
 import { pageMetadata } from "../../../../../lib/metadata";
+import ItineraryTimeline from "./itinerary-timeline";
 import styles from "./plan.module.css";
+
 const themes = ["solace", "alpine", "lagoon", "terracotta", "heritage"];
+
+function formatSlug(value) {
+  return String(value || "")
+    .split("-")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 export async function generateMetadata({ params }) {
   const { type, destination, plan } = await params;
   const record = await getPlan(type, destination, plan);
@@ -14,65 +26,155 @@ export async function generateMetadata({ params }) {
     record.canonicalPath || `/tours/${type}/${destination}/${plan}`,
   );
 }
+
 export default async function PlanPage({ params, searchParams }) {
   const { type, destination, plan } = await params;
   const record = await getPlan(type, destination, plan);
+  const destinationLabel = formatSlug(destination);
+  const typeLabel = formatSlug(type);
+  const activeTheme = themes.includes(record.themeKey)
+    ? record.themeKey
+    : "solace";
+
   return (
-    <main
-      className={styles.plan}
-      data-theme={themes.includes(record.themeKey) ? record.themeKey : "solace"}
-    >
-      <div className="wrap">
-        <Link href={`/tours/${type}/${destination}`}>← Back to plans</Link>
-        <h1 className="detail-title">{record.title}</h1>
-        <p>
-          {record.days} days · {record.nights} nights
-        </p>
-        <p className="lead">{record.description}</p>
-        {record.sample && (
-          <p className="notice">
-            Sample itinerary for planning. Confirm activities, inclusions,
-            pricing and availability with Solace.
-          </p>
-        )}
-        <div className={styles.hero}>
-          <Media
-            image={record.coverImage}
-            sizes="(max-width: 1410px) 88vw, 1240px"
-          />
-        </div>
-        <div className={styles.content}>
-          <div className={styles.reading}>
-            <h2>Your itinerary</h2>
-            <ol className={styles.days}>
-              {record.itinerary.map((day) => (
-                <li key={day.day}>
-                  <small>Day {day.day}</small>
-                  <h3>{day.title}</h3>
-                  <p>{day.description}</p>
-                </li>
-              ))}
-            </ol>
-            <h2>{record.sample ? "Proposed inclusions" : "Inclusions"}</h2>
-            <ul>
-              {record.inclusions.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-            <h2>Exclusions</h2>
-            <ul>
-              {record.exclusions.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
+    <main className={styles.plan} data-theme={activeTheme}>
+      <div className={styles.heroBand}>
+        <div className="wrap">
+          <div className={styles.topBar}>
+            <Link
+              href={`/tours/${type}/${destination}`}
+              className={styles.backLink}
+            >
+              <span aria-hidden="true">←</span> Back to {destinationLabel} plans
+            </Link>
+            <div className={styles.tagGroup}>
+              <span className={styles.metaTag}>
+                <Icon name="map-pin" />
+                {destinationLabel}
+              </span>
+              <span className={styles.metaTag}>{typeLabel}</span>
+            </div>
           </div>
-          <EnquiryForm
-            service="tour"
-            context={{ type, destination, plan }}
-            title={record.title}
-            initial={await searchParams}
-            number={process.env.WHATSAPP_NUMBER || ""}
-          />
+
+          <section className={styles.heroGrid} aria-label="Tour overview">
+            <div className={styles.heroIntro}>
+              <p className={styles.heroEyebrow}>
+                <span className={styles.eyebrowLine} aria-hidden="true" />
+                Curated Itinerary
+              </p>
+              <h1 className={styles.heroTitle}>{record.title}</h1>
+              <p className={styles.handwrittenNote}>
+                Crafted to unfold at your own pace.
+              </p>
+              <p className={styles.heroLead}>{record.description}</p>
+
+              <dl className={styles.statsStrip}>
+                <div className={styles.statCard}>
+                  <Icon name="calendar-days" />
+                  <div>
+                    <dt>Duration</dt>
+                    <dd>
+                      {record.days} days · {record.nights} nights
+                    </dd>
+                  </div>
+                </div>
+                <div className={styles.statCard}>
+                  <Icon name="compass" />
+                  <div>
+                    <dt>Journey</dt>
+                    <dd>{record.itinerary.length} curated chapters</dd>
+                  </div>
+                </div>
+                <div className={styles.statCard}>
+                  <Icon name="sparkles" />
+                  <div>
+                    <dt>Style</dt>
+                    <dd>Private &amp; flexible</dd>
+                  </div>
+                </div>
+              </dl>
+
+              {record.sample && (
+                <p className={styles.sampleBanner}>
+                  <Icon name="sparkles" />
+                  <span>
+                    Sample itinerary for planning. Confirm activities,
+                    inclusions, pricing and availability with Solace.
+                  </span>
+                </p>
+              )}
+            </div>
+
+            <div className={styles.heroVisual}>
+              <div className={styles.heroFrame}>
+                <Media
+                  image={record.coverImage}
+                  sizes="(max-width: 960px) 92vw, 560px"
+                />
+                <div className={styles.heroScrim} aria-hidden="true" />
+                <div className={styles.heroBadge}>
+                  <strong>{record.days}</strong>
+                  <span>Days</span>
+                </div>
+                {record.summary && (
+                  <p className={styles.heroCaption}>{record.summary}</p>
+                )}
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div className={styles.bodyBand}>
+        <div className="wrap">
+          <div className={styles.content}>
+            <div className={styles.reading}>
+              <ItineraryTimeline itinerary={record.itinerary} />
+
+              <section
+                className={styles.detailsGrid}
+                aria-label="Inclusions and exclusions"
+              >
+                <div className={`${styles.detailCard} ${styles.includedCard}`}>
+                  <div className={styles.detailHeader}>
+                    <Icon name="shield-check" />
+                    <h2>
+                      {record.sample ? "Proposed inclusions" : "Inclusions"}
+                    </h2>
+                  </div>
+                  <ul className={styles.detailList}>
+                    {record.inclusions.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className={`${styles.detailCard} ${styles.excludedCard}`}>
+                  <div className={styles.detailHeader}>
+                    <Icon name="x" />
+                    <h2>Exclusions</h2>
+                  </div>
+                  <ul className={styles.detailList}>
+                    {record.exclusions.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            </div>
+
+            <aside className={styles.sidebar}>
+              <div className={styles.stickyPanel}>
+                <EnquiryForm
+                  service="tour"
+                  context={{ type, destination, plan }}
+                  title={record.title}
+                  initial={await searchParams}
+                  number={process.env.WHATSAPP_NUMBER || ""}
+                />
+              </div>
+            </aside>
+          </div>
         </div>
       </div>
     </main>
