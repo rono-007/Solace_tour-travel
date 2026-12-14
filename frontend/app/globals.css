@@ -1891,3 +1891,80 @@ textarea {
     transition: none;
   }
 }
+
+/* Homepage photography and controls */
+.hero { isolation: isolate; overflow: clip; background: var(--paper); }
+.hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg,#fff9e6da,transparent 68%),url(/assets/alpine-lake.webp) center/cover;
+}
+header { backdrop-filter: blur(14px); background-color: #faf9f5ee; }
+header[data-compact] { box-shadow: 0 4px 18px #173d3224; }
+header[data-compact] .brand { scale: .92; transform-origin: left; }
+@media (min-width: 901px) { header[data-compact] { height: 62px; } }
+@media (min-width:651px) and (max-width:1000px) { .note { top: 19%; right: 6%; font-size: 26px; } }
+@media (max-width:650px) { .hero::before { background-position: 74% center; background-image: linear-gradient(180deg,#fff9e9ed 8%,#fff9e9b8 49%,transparent 82%),url(/assets/alpine-lake.webp); } }
+.field:focus-within, .field:has([aria-expanded="true"]) { background: #e9eee6; border-radius: 6px; }
+.card .package-facts { display: block; margin: 2px 0 7px; font-size: 13px; color: #526657; }
+.card b, .all b { display: inline-flex; align-items: center; }
+.card b i, .all b i, .spotlight-link i, .journey-cta i, .cta-secondary i, .site-footer a i:not(.brand i) { width: 15px; height: 15px; vertical-align: middle; }
+.journey-card, .spotlight-card, .cta-banner { position: relative; isolation: isolate; overflow: hidden; }
+.scene { object-fit: cover; z-index: -2; }
+.journey-card::before, .spotlight-card::before, .cta-banner::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(180deg,#11291e33,#102c22ce 70%,#102c22ec);
+}
+.journeyGrid .journey-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; min-height: 255px; color: white; }
+.journey-icon { background: #f3f4ea; color: var(--ink); width: 36px; height: 36px; }
+.journey-cta { border-color: #ffffff55; width: 100%; }
+.spotlight-card { color: white; min-height: 300px; align-content: end; }
+.spotlight-card::before { background: linear-gradient(90deg,#0c291edb,#15352888),linear-gradient(0deg,#10251ade,transparent 80%); }
+.cta-banner { color: white; text-align: left; padding-block: clamp(42px,6vw,86px); }
+.cta-banner::before { background: linear-gradient(95deg,#102a23eb,#102a2390 60%,#102a2320); }
+.cta-copy { margin-inline: 0; }
+.cta-actions { justify-content: flex-start; }
+.cta-secondary { border-color: currentColor; gap: 8px; }
+.marquee-viewport { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.testimonial-card { box-shadow: 0 3px 10px #173d320b; }
+.site-footer .footer-col li a { display: inline-block; padding-block: 4px; }
+.footer-top { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; }
+.footer-top i { rotate: -45deg; }
+.process-card { position: relative; }
+.process-card::before { content: ""; position: absolute; top: -1px; left: 0; width: 100%; height: 2px; background: #65826a; transform-origin: left; }
+@media (max-width:900px) {
+  .process-grid { gap: 0; }
+  .process-card { border: 0; border-left: 1px solid #a3b39e; padding: 0 0 22px 28px; margin-left: 10px; }
+  .process-card::before { left: -5px; width: 9px; height: 9px; border-radius: 100%; }
+  .process-num { margin-bottom: 6px; }
+}
+@media (max-width: 480px) {
+  .journeyGrid .journey-card { padding: 15px; min-height: 210px; }
+  .journey-body strong { font-size: 20px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero::before { animation: landscape-in 1.8s ease-out both; }
+  .heroText > * { animation: unveil .45s ease-out backwards; }
+  .heroText h1 { animation-delay: 80ms; }
+  .heroText .intro { animation-delay: 150ms; }
+  .heroText .btn { animation-delay: 220ms; }
+  header, header .brand, .field, .scene, .card b i { transition: height .2s, scale .35s, background-color .18s, translate .2s; }
+  .nav-active, .nav-dropdown-menu, nav.open, .cal-popover, #stepper:not([hidden]) { animation: unveil .18s ease-out; }
+  .process-card.revealed::before { animation: line-in .55s ease-out backwards; }
+  @keyframes line-in { from { scale: 0 1; } }
+  @keyframes landscape-in { from { scale: 1.045; } }
+  @keyframes unveil { from { opacity: 0; translate: 0 5px; } }
+  @media (hover: hover) {
+    .spotlight-card:hover .scene, .journey-card:hover .scene { scale: 1.035; }
+    .card:hover b i { translate: 2px -2px; }
+  }
+}
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .marquee-track { animation: none; }
+  .testimonial-card[aria-hidden="true"] { display: none; }
+}
+@media (max-width: 480px) {
+  .finder .field:has(.cal-popover) { position: static; }
+  .finder .cal-popover {
+    top: 100%; inset-inline: 0; width: min(100%, 310px); margin-inline: auto;
+  }
+}

@@ -7,16 +7,13 @@ export function pageMetadata(title, description, path) {
 }
 export function tripQuery(params) {
   const query = new URLSearchParams();
-  if (
-    typeof params.date === "string" &&
-    /^\d{4}-\d{2}-\d{2}$/.test(params.date)
-  )
-    query.set("date", params.date);
-  if (
-    /^\d+$/.test(params.travellers) &&
-    Number(params.travellers) >= 1 &&
-    Number(params.travellers) <= 50
-  )
-    query.set("travellers", params.travellers);
-  return query.size ? "?" + query.toString() : "";
+  for (const key of ["date", "to"]) {
+    const value = params[key];
+    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) query.set(key, value);
+  }
+  for (const [key, min, max] of [["travellers", 1, 50], ["children", 0, 50], ["infants", 0, 20]]) {
+    const value = params[key];
+    if (typeof value === "string" && /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max) query.set(key, value);
+  }
+  return query.size ? "?" + query : "";
 }

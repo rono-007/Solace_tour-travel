@@ -42,6 +42,15 @@ export default function SiteHeader({ types, number }) {
     };
   }, [toursOpen]);
 
+  useEffect(() => {
+    function updateHeader() {
+      header.current?.toggleAttribute("data-compact", window.scrollY > 72);
+    }
+    updateHeader();
+    window.addEventListener("scroll", updateHeader, { passive: true });
+    return () => window.removeEventListener("scroll", updateHeader);
+  }, []);
+
   function closeAll() {
     setOpen(false);
     setToursOpen(false);

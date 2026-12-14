@@ -3,7 +3,7 @@ import { getPlan } from "../../../../../features/tours/catalogue.server";
 import Media from "../../../../../components/media";
 import Icon from "../../../../../components/icon";
 import EnquiryForm from "../../../../../features/enquiries/enquiry-form";
-import { pageMetadata } from "../../../../../lib/metadata";
+import { pageMetadata, tripQuery } from "../../../../../lib/metadata";
 import ItineraryTimeline from "./itinerary-timeline";
 import styles from "./plan.module.css";
 
@@ -42,7 +42,7 @@ export default async function PlanPage({ params, searchParams }) {
         <div className="wrap">
           <div className={styles.topBar}>
             <Link
-              href={`/tours/${type}/${destination}`}
+              href={`/tours/${type}/${destination}${tripQuery(await searchParams)}`}
               className={styles.backLink}
             >
               <span aria-hidden="true">←</span> Back to {destinationLabel} plans

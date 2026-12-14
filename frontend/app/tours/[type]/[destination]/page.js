@@ -16,7 +16,7 @@ export default async function DestinationPage({ params, searchParams }) {
   const data = await getPlans(type, destination);
   return (
     <main className="catalogue wrap">
-      <Link href={"/tours/" + type}>← All destinations</Link>
+      <Link href={"/tours/" + type + tripQuery(await searchParams)}>← All destinations</Link>
       <h1>{data.destination.name}</h1>
       <p className="lead">
         {data.destination.description || data.destination.summary}

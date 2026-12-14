@@ -87,7 +87,11 @@ export async function getHomeDestinations() {
         unique.set(item.slug, { ...item, type: types[index].slug });
     }),
   );
-  return [...unique.values()];
+  return Promise.all([...unique.values()].map(async (place) => {
+    const { plans } = await getPlans(place.type, place.slug);
+    const durations = [...new Set(plans.map(plan => plan.days).filter(Number.isInteger))].sort((a, b) => a - b);
+    return { ...place, planCount: plans.length, durations };
+  }));
 }
 export async function getOffer() {
   if (isLocalCatalogue) return null;

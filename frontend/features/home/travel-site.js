@@ -1,11 +1,18 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import Media from "../../components/media";
 import Icon from "../../components/icon";
 import BookingLink from "../../components/booking-link";
 import SolaceCalendar from "../../components/solace-calendar";
 import { useEffect, useRef, useState } from "react";
+
+const journeyPhotos = { domestic: "place-1", international: "place-2", honeymoon: "place-3", group: "place-0" };
+
+function Scene({ photo, sizes }) {
+  return <Image className="scene" src={`/assets/${photo}.webp`} fill sizes={sizes} alt="" />;
+}
 
 const planningSteps = [
   [
@@ -321,7 +328,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
                     </span>
                     <span className="dest-info">
                       <strong>{name}</strong>
-                      <small>{summary}</small>
+                <small>{summary}</small>
                     </span>
                   </button>
                 );
@@ -536,7 +543,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
           <div className="heading" data-reveal>
             <h2>Explore Our Special Packages</h2>
             <button className="all" onClick={() => selectJourney("")}>
-              View all packages <b>↗</b>
+              View all packages <b><Icon name="arrow-up-right" /></b>
             </button>
           </div>
           <p role="status">
@@ -544,7 +551,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
               `${filter ? `${filter} · ` : ""}${matches.length} ${matches.length === 1 ? "package" : "packages"}`}
           </p>
           <div className="cards">
-            {matches.map(({ name, summary, coverImage, slug, type }, index) => (
+            {matches.map(({ name, summary, coverImage, slug, type, durations, planCount }, index) => (
               <Link
                 className="card"
                 key={name}
@@ -560,8 +567,9 @@ export default function TravelSite({ agencyNumber, places, types }) {
                 </span>
                 <strong>
                   {name}
-                  <b aria-hidden="true">↗</b>
+                  <b aria-hidden="true"><Icon name="arrow-up-right" /></b>
                 </strong>
+                <span className="package-facts">{planCount} {planCount === 1 ? "itinerary" : "itineraries"}{durations.length > 0 && " · " + durations.join(" or ") + " days"}</span>
                 <small>{summary}</small>
               </Link>
             ))}
@@ -590,19 +598,18 @@ export default function TravelSite({ agencyNumber, places, types }) {
                     style={{ "--reveal-delay": `${index * 45}ms` }}
                     href={`/tours/${slug}`}
                   >
+                    <Scene photo={journeyPhotos[slug] || "alpine-lake"} sizes="(max-width: 1050px) 44vw, 295px" />
                     <div className="journey-top">
                       <span className="journey-icon">
                         <Icon name={icon} />
                       </span>
-                      <span className="journey-index">
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
+
                     </div>
                     <div className="journey-body">
                       <strong>{title}</strong>
                       <small>{caption}</small>
                     </div>
-                    <span className="journey-cta">Explore collection ↗</span>
+                    <span className="journey-cta">Explore collection <Icon name="arrow-up-right" /></span>
                   </Link>
                 ),
               )}
@@ -624,6 +631,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
               className="spotlight-card spotlight-light"
               data-reveal
             >
+              <Scene photo="flight" sizes="(max-width: 900px) 88vw, 605px" />
               <div className="spotlight-meta">
                 <span>Flights</span>
                 <Icon name="arrow-up-right" />
@@ -633,7 +641,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
                 Round-trip, one-way, or multi-city fares timed cleanly to your
                 itinerary—without juggling dozens of tabs.
               </p>
-              <span className="spotlight-link">Plan a flight →</span>
+              <span className="spotlight-link">Plan a flight <Icon name="arrow-right" /></span>
             </Link>
 
             <Link
@@ -642,6 +650,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
               data-reveal
               style={{ "--reveal-delay": "70ms" }}
             >
+              <Scene photo="stay" sizes="(max-width: 900px) 88vw, 605px" />
               <div className="spotlight-meta">
                 <span>Stays</span>
                 <Icon name="arrow-up-right" />
@@ -651,7 +660,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
                 Boutique retreats, mountain lodges, and lagoon villas chosen for
                 quiet comfort and thoughtful locations.
               </p>
-              <span className="spotlight-link">Explore stays →</span>
+              <span className="spotlight-link">Explore stays <Icon name="arrow-right" /></span>
             </Link>
           </div>
         </section>
@@ -672,7 +681,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
                 data-reveal
                 style={{ "--reveal-delay": `${index * 60}ms` }}
               >
-                <span className="process-num">{step}</span>
+                <span className="process-num"><Icon name={["calendar-days", "compass", "headphones"][index]} /></span>
                 <h3>{title}</h3>
                 <p>{copy}</p>
               </li>
@@ -686,9 +695,9 @@ export default function TravelSite({ agencyNumber, places, types }) {
               <div className="philosophy-photo">
                 <Media
                   image={
-                    places[0]?.coverImage || {
-                      url: "/assets/alpine-lake.webp",
-                      alt: "Mountain lake landscape",
+                    {
+                      url: "/assets/coastal-walk.webp",
+                      alt: "Travellers walking a coastal trail",
                     }
                   }
                   sizes="(max-width: 900px) 92vw, 520px"
@@ -739,7 +748,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
             </div>
           </div>
 
-          <div className="marquee-viewport">
+          <div className="marquee-viewport" tabIndex={0} aria-label="Scroll traveller stories" role="region">
             <div className="marquee-track">
               {[...testimonials, ...testimonials].map((item, index) => (
                 <article
@@ -791,7 +800,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
 
         <section className="cta-section wrap" aria-label="Custom trip enquiry">
           <div className="cta-banner" data-reveal>
-            <p className="cta-note">Somewhere else in mind?</p>
+            <Scene photo="sunset" sizes="(max-width: 1410px) 88vw, 1240px" />
             <h2>Have another destination in mind?</h2>
             <p className="cta-copy">
               Tell us where you’re dreaming of going—we’ll shape a custom route
@@ -800,7 +809,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
             <div className="cta-actions">
               <BookingLink number={agencyNumber} />
               <Link href="/hotels" className="cta-secondary">
-                Enquire about stays ↗
+                Enquire about stays <Icon name="arrow-up-right" />
               </Link>
             </div>
           </div>

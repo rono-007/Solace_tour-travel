@@ -25,3 +25,5 @@ The homepage offer response uses `{ id, revision, headline, message, expiresAt, 
 The same-origin enquiry route allows only whatsapp and email. API mode forwards tour requests. Flight and hotel requests use the API when configured. Local mode can prepare WhatsApp drafts without an API. Email always requires the API and forwards the browser's stable Idempotency-Key. Backend validation, persistence, email delivery and rate limits belong to the connected service.
 
 API empty lists and 404s are authoritative. Other catalogue failures render the retry screen. Offer failures are optional. Remote media must match MEDIA_ORIGIN, with bundled imagery used for missing or failed images.
+
+The flight, stay, coastal walk and sunset images are AI-generated editorial illustrations created for the homepage. They do not depict a particular bookable property or verified guest.

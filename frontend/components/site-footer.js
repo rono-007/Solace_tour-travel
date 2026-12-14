@@ -1,3 +1,4 @@
+import Icon from "./icon";
 import Link from "next/link";
 import Brand from "./brand";
 import { whatsappLink } from "../lib/whatsapp";
@@ -66,11 +67,11 @@ export default function SiteFooter({ types = [], number = "", year = 2026 }) {
                 target="_blank"
                 rel="noopener"
               >
-                Chat on WhatsApp ↗
+                Chat on WhatsApp <Icon name="arrow-up-right" />
               </a>
             ) : (
               <Link className="footer-btn" href="/#packages">
-                Browse itineraries ↗
+                Browse itineraries <Icon name="arrow-up-right" />
               </Link>
             )}
           </div>
@@ -79,7 +80,7 @@ export default function SiteFooter({ types = [], number = "", year = 2026 }) {
         <div className="footer-bottom">
           <p>© {year} Solace Tours and Travels. All rights reserved.</p>
           <a href="#top" className="footer-top">
-            Back to top ↑
+            Back to top <Icon name="arrow-up-right" />
           </a>
         </div>
       </div>
