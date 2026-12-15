@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { whatsappLink, validNumber } from "../../lib/whatsapp";
 
 export default function EnquiryForm({
@@ -10,7 +10,28 @@ export default function EnquiryForm({
   number = "",
 }) {
   const [tripType, setTripType] = useState("round-trip");
+  const [cabin, setCabin] = useState(initial.cabin || "Economy");
+  const [hotelDestination, setHotelDestination] = useState(
+    initial.destination || "",
+  );
+  const [hotelPreference, setHotelPreference] = useState(
+    initial.preference || "",
+  );
   const [flightNeeded, setFlightNeeded] = useState(false);
+
+  useEffect(() => {
+    if (initial.cabin) setCabin(initial.cabin);
+  }, [initial.cabin]);
+
+  useEffect(() => {
+    if (initial.destination !== undefined)
+      setHotelDestination(initial.destination);
+  }, [initial.destination]);
+
+  useEffect(() => {
+    if (initial.preference !== undefined)
+      setHotelPreference(initial.preference);
+  }, [initial.preference]);
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -220,24 +241,26 @@ export default function EnquiryForm({
         )}
         {service === "flight" && (
           <>
-            <label>
-              From
-              <input
-                name="origin"
-                required
-                maxLength={120}
-                placeholder="City or airport"
-              />
-            </label>
-            <label>
-              To
-              <input
-                name="destination"
-                required
-                maxLength={120}
-                placeholder="City or airport"
-              />
-            </label>
+            <div className="enquiry-row">
+              <label>
+                From
+                <input
+                  name="origin"
+                  required
+                  maxLength={120}
+                  placeholder="City or airport"
+                />
+              </label>
+              <label>
+                To
+                <input
+                  name="destination"
+                  required
+                  maxLength={120}
+                  placeholder="City or airport"
+                />
+              </label>
+            </div>
             <label>
               Trip type
               <select
@@ -249,77 +272,102 @@ export default function EnquiryForm({
                 <option value="one-way">One way</option>
               </select>
             </label>
-            <label>
-              Departure
-              <input name="departureDate" type="date" required />
-            </label>
-            {tripType === "round-trip" && (
+            <div className={tripType === "round-trip" ? "enquiry-row" : undefined}>
               <label>
-                Return
-                <input name="returnDate" type="date" required />
+                Departure
+                <input name="departureDate" type="date" required />
               </label>
-            )}
-            <label>
-              Passengers
-              <input
-                name="passengers"
-                type="number"
-                min="1"
-                max="50"
-                required
-                defaultValue="1"
-              />
-            </label>
-            <label>
-              Cabin preference
-              <select name="cabin">
-                <option>Economy</option>
-                <option>Premium economy</option>
-                <option>Business</option>
-                <option>First</option>
-              </select>
-            </label>
+              {tripType === "round-trip" && (
+                <label>
+                  Return
+                  <input name="returnDate" type="date" required />
+                </label>
+              )}
+            </div>
+            <div className="enquiry-row">
+              <label>
+                Passengers
+                <input
+                  name="passengers"
+                  type="number"
+                  min="1"
+                  max="50"
+                  required
+                  defaultValue="1"
+                />
+              </label>
+              <label>
+                Cabin preference
+                <select
+                  name="cabin"
+                  value={cabin}
+                  onChange={(event) => setCabin(event.target.value)}
+                >
+                  <option>Economy</option>
+                  <option>Premium economy</option>
+                  <option>Business</option>
+                  <option>First</option>
+                </select>
+              </label>
+            </div>
           </>
         )}
         {service === "hotel" && (
           <>
             <label>
               Destination
-              <input name="destination" required maxLength={120} />
-            </label>
-            <label>
-              Check-in
-              <input name="checkIn" type="date" required />
-            </label>
-            <label>
-              Check-out
-              <input name="checkOut" type="date" required />
-            </label>
-            <label>
-              Guests
               <input
-                name="guests"
-                type="number"
-                min="1"
-                max="50"
+                name="destination"
                 required
-                defaultValue="2"
+                maxLength={120}
+                value={hotelDestination}
+                onChange={(event) => setHotelDestination(event.target.value)}
+                placeholder="City, island or region"
               />
             </label>
-            <label>
-              Rooms
-              <input
-                name="rooms"
-                type="number"
-                min="1"
-                max="50"
-                required
-                defaultValue="1"
-              />
-            </label>
+            <div className="enquiry-row">
+              <label>
+                Check-in
+                <input name="checkIn" type="date" required />
+              </label>
+              <label>
+                Check-out
+                <input name="checkOut" type="date" required />
+              </label>
+            </div>
+            <div className="enquiry-row">
+              <label>
+                Guests
+                <input
+                  name="guests"
+                  type="number"
+                  min="1"
+                  max="50"
+                  required
+                  defaultValue="2"
+                />
+              </label>
+              <label>
+                Rooms
+                <input
+                  name="rooms"
+                  type="number"
+                  min="1"
+                  max="50"
+                  required
+                  defaultValue="1"
+                />
+              </label>
+            </div>
             <label>
               Property or area preference
-              <input name="preference" maxLength={160} />
+              <input
+                name="preference"
+                maxLength={160}
+                value={hotelPreference}
+                onChange={(event) => setHotelPreference(event.target.value)}
+                placeholder="Quiet boutique stay, lagoon villa..."
+              />
             </label>
           </>
         )}

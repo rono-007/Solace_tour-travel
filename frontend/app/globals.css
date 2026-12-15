@@ -115,19 +115,28 @@ header {
   width: 42px;
   height: 42px;
 }
-.brand span {
-  font:
-    36px/0.84 Bask,
-    serif;
-  letter-spacing: -2px;
-}
-.brand small {
+.brand-mark {
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  flex: none;
   display: block;
-  font:
-    8px/1.6 DM,
-    sans-serif;
-  letter-spacing: 2px;
-  margin: 5px 0 0 2px;
+}
+.brand-text-img {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  flex: none;
+}
+.brand-text-img img {
+  height: 100%;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+.site-footer .brand-mark,
+.site-footer .brand-text-img img {
+  filter: brightness(0) invert(1);
 }
 nav {
   display: flex;
@@ -870,9 +879,19 @@ h2 {
   font-weight: 500;
 }
 .site-footer {
+  margin: 0 18px 18px;
+  border-radius: 26px;
+  overflow: hidden;
   background: var(--ink);
   color: var(--paper);
   padding: 56px 0 28px;
+}
+@media (max-width: 640px) {
+  .site-footer {
+    margin: 0 12px 12px;
+    border-radius: 20px;
+    padding: 40px 0 24px;
+  }
 }
 .footer-grid {
   display: grid;
@@ -1924,7 +1943,7 @@ header[data-compact] .brand { scale: .92; transform-origin: left; }
 .cta-copy { margin-inline: 0; }
 .cta-actions { justify-content: flex-start; }
 .cta-secondary { border-color: currentColor; gap: 8px; }
-.marquee-viewport { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.marquee-viewport { overflow: hidden; }
 .testimonial-card { box-shadow: 0 3px 10px #173d320b; }
 .site-footer .footer-col li a { display: inline-block; padding-block: 4px; }
 .footer-top { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; }
@@ -1957,10 +1976,6 @@ header[data-compact] .brand { scale: .92; transform-origin: left; }
     .spotlight-card:hover .scene, .journey-card:hover .scene { scale: 1.035; }
     .card:hover b i { translate: 2px -2px; }
   }
-}
-@media (hover: none), (prefers-reduced-motion: reduce) {
-  .marquee-track { animation: none; }
-  .testimonial-card[aria-hidden="true"] { display: none; }
 }
 @media (max-width: 480px) {
   .finder .field:has(.cal-popover) { position: static; }

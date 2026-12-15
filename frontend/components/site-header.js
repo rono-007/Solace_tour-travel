@@ -63,7 +63,7 @@ export default function SiteHeader({ types, number }) {
       ref={header}
       className={pathname === "/" ? undefined : "inner-header"}
     >
-      <Brand />
+      <Brand showText={false} />
       <nav
         id="navigation"
         aria-label="Main navigation"
