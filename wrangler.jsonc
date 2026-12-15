@@ -1,0 +1,26 @@
+{
+  "name": "solace-tour-travel",
+  "main": "frontend/.open-next/worker.js",
+  "compatibility_date": "2026-11-10",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": "frontend/.open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "solace-tour-travel"
+    }
+  ],
+  "images": {
+    "binding": "IMAGES"
+  },
+  "observability": {
+    "enabled": true
+  },
+  "build": {
+    "command": "npm ci && npx opennextjs-cloudflare build",
+    "cwd": "frontend"
+  }
+}
