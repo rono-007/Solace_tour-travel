@@ -4,6 +4,7 @@ import Media from "../../../../../components/media";
 import Icon from "../../../../../components/icon";
 import EnquiryForm from "../../../../../features/enquiries/enquiry-form";
 import { pageMetadata, tripQuery } from "../../../../../lib/metadata";
+import { getPublicConfig } from "../../../../../lib/config.server";
 import ItineraryTimeline from "./itinerary-timeline";
 import styles from "./plan.module.css";
 
@@ -29,7 +30,10 @@ export async function generateMetadata({ params }) {
 
 export default async function PlanPage({ params, searchParams }) {
   const { type, destination, plan } = await params;
-  const record = await getPlan(type, destination, plan);
+  const [record, publicConfig] = await Promise.all([
+    getPlan(type, destination, plan),
+    getPublicConfig(),
+  ]);
   const destinationLabel = formatSlug(destination);
   const typeLabel = formatSlug(type);
   const activeTheme = themes.includes(record.themeKey)
@@ -170,7 +174,7 @@ export default async function PlanPage({ params, searchParams }) {
                   context={{ type, destination, plan }}
                   title={record.title}
                   initial={await searchParams}
-                  number={process.env.WHATSAPP_NUMBER || ""}
+                  number={publicConfig.whatsappNumber || ""}
                 />
               </div>
             </aside>

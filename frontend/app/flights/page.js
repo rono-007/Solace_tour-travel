@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Media from "../../components/media";
+import { getPublicConfig } from "../../lib/config.server";
 import FlightDesk from "./flight-desk";
 import styles from "./flights.module.css";
 
@@ -9,8 +10,10 @@ export const metadata = {
     "Share your route, dates and cabin preferences for tailored flight options with Solace.",
   alternates: { canonical: "/flights" },
 };
+export const dynamic = "force-dynamic";
 
-export default function FlightsPage() {
+export default async function FlightsPage() {
+  const { whatsappNumber } = await getPublicConfig();
   return (
     <main className={styles.flights}>
       <section className={styles.hero} aria-label="Flight enquiries overview">
@@ -49,7 +52,7 @@ export default function FlightsPage() {
       </section>
 
       <div className="wrap">
-        <FlightDesk number={process.env.WHATSAPP_NUMBER || ""} />
+        <FlightDesk number={whatsappNumber || ""} />
       </div>
     </main>
   );

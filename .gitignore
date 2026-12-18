@@ -2,7 +2,11 @@ node_modules/
 .next/
 .open-next/
 .wrangler/
+coverage/
 out/
 dist/
 build/
 .env*
+.dev.vars
+.dev.vars.*
+!.dev.vars.example

@@ -1,13 +1,22 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { apiRequest } from "../../lib/api.server";
+import { apiRequest, getBackendTransport } from "../../lib/api.server";
 import { tourTypes, destinations, plans } from "./catalogue.fallback";
 
 const source = process.env.CATALOGUE_SOURCE || "local";
 if (!["local", "api"].includes(source))
   throw new Error("CATALOGUE_SOURCE must be local or api.");
 export const isLocalCatalogue = source === "local";
+
+export async function isLocalCatalogueRuntime() {
+  const transport = await getBackendTransport();
+  const runtimeSource = transport.catalogueSource || source;
+  if (runtimeSource === "api" && transport.mode !== "none") {
+    return false;
+  }
+  return runtimeSource !== "api";
+}
 
 async function read(path) {
   try {
@@ -21,7 +30,7 @@ function validSlug(value) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)) notFound();
 }
 export const getTypes = cache(async () =>
-  isLocalCatalogue ? tourTypes : read("/tour-types"),
+  (await isLocalCatalogueRuntime()) ? tourTypes : read("/tour-types"),
 );
 export async function getType(type) {
   validSlug(type);
@@ -31,7 +40,8 @@ export async function getType(type) {
 }
 export const getDestinations = cache(async (type) => {
   await getType(type);
-  if (!isLocalCatalogue) return read(`/tour-types/${type}/destinations`);
+  if (!(await isLocalCatalogueRuntime()))
+    return read(`/tour-types/${type}/destinations`);
   return destinations
     .filter((place) =>
       plans.some(
@@ -51,7 +61,7 @@ export const getPlans = cache(async (type, destination) => {
     (item) => item.slug === destination,
   );
   if (!place) notFound();
-  const items = isLocalCatalogue
+  const items = (await isLocalCatalogueRuntime())
     ? plans.filter(
         (plan) => plan.destination === destination && plan.types.includes(type),
       )
@@ -62,7 +72,7 @@ export const getPlan = cache(async (type, destination, slug) => {
   validSlug(slug);
   validSlug(destination);
   await getType(type);
-  if (!isLocalCatalogue)
+  if (!(await isLocalCatalogueRuntime()))
     return read(
       `/tour-types/${type}/destinations/${destination}/plans/${slug}`,
     );
@@ -94,7 +104,7 @@ export async function getHomeDestinations() {
   }));
 }
 export async function getOffer() {
-  if (isLocalCatalogue) return null;
+  if (await isLocalCatalogueRuntime()) return null;
   try {
     return await apiRequest("/special-packages?placement=homepage", {
       cache: "no-store",

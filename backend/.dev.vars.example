@@ -1,0 +1,31 @@
+# Backend Local Environment Template (Placeholders Only)
+# Copy to backend/.dev.vars for local `wrangler dev`. Never commit real secrets.
+
+ENVIRONMENT="development"
+
+# Neon Object Storage (S3-compatible)
+AWS_ENDPOINT_URL_S3="https://<branch-id>.storage.<region>.aws.neon.tech"
+AWS_ACCESS_KEY_ID="nak_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+AWS_SECRET_ACCESS_KEY="nsk_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+AWS_REGION="ap-southeast-1"
+S3_BUCKET="uploads"
+
+# Optional PostgreSQL credentials (kept unused unless PG integration is requested)
+DATABASE_URL="postgresql://user:password@ep-example.aws.neon.tech/neondb?sslmode=require"
+DATABASE_URL_POOLED="postgresql://user:password@ep-example-pooler.aws.neon.tech/neondb?sslmode=require"
+
+# Business & Email Configuration
+WHATSAPP_NUMBER="919800000000"
+RESEND_API_KEY="re_xxxxxxxxxxxxxxxxxxxxxxxxx"
+EMAIL_FROM="Solace Enquiries <enquiries@yourdomain.com>"
+EMAIL_TO="operations@yourdomain.com"
+ALLOWED_ORIGINS="http://localhost:3000,http://127.0.0.1:3000"
+SITE_URL="http://localhost:3000"
+
+# Staff Authentication (Cloudflare Access in prod/staging; HMAC session secret for local/API tests)
+CF_ACCESS_TEAM_DOMAIN=""
+CF_ACCESS_AUD=""
+ADMIN_JWT_SECRET="replace-with-a-random-64-char-local-development-secret"
+
+# Optional Cloudflare Turnstile
+TURNSTILE_SECRET_KEY=""

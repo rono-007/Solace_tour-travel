@@ -12,7 +12,13 @@
       "binding": "WORKER_SELF_REFERENCE",
       "service": "solace-tour-travel"
     }
+    // After deploying backend/ (`solace-api`), uncomment this service binding
+    // and set CATALOGUE_SOURCE="api" below to serve live D1 & Neon S3 data:
+    // ,{ "binding": "SOLACE_API", "service": "solace-api" }
   ],
+  "vars": {
+    "CATALOGUE_SOURCE": "local"
+  },
   "images": {
     "binding": "IMAGES"
   },

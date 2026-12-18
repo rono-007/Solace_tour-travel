@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { apiRequest } from "../../../../lib/api.server";
+import { apiRequest, hasBackendConnection } from "../../../../lib/api.server";
+import { getPublicConfig } from "../../../../lib/config.server";
 import {
   getPlan,
-  isLocalCatalogue,
+  isLocalCatalogueRuntime,
 } from "../../../../features/tours/catalogue.server";
 import { validNumber, whatsappLink } from "../../../../lib/whatsapp";
 
@@ -32,9 +33,11 @@ export async function POST(request, { params }) {
   if (!data || !["tour", "flight", "hotel"].includes(data.service))
     return response({ error: { message: "Choose a valid service." } }, 422);
   try {
+    const backendConnected = await hasBackendConnection();
+    const localMode = await isLocalCatalogueRuntime();
     if (
-      !isLocalCatalogue ||
-      (process.env.API_BASE_URL &&
+      !localMode ||
+      (backendConnected &&
         (data.service !== "tour" || channel === "email"))
     ) {
       const result = await apiRequest("/enquiries/" + channel, {
@@ -58,7 +61,8 @@ export async function POST(request, { params }) {
         },
         503,
       );
-    const number = process.env.WHATSAPP_NUMBER || "";
+    const publicConfig = await getPublicConfig();
+    const number = publicConfig.whatsappNumber || "";
     if (!validNumber(number))
       return response(
         {

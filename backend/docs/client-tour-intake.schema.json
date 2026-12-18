@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://solacetours.example/schemas/client-tour-intake.schema.json",
+  "title": "Solace Client Tour Data Intake",
+  "description": "Structured intake format mapped directly to Solace D1 (destinations, tour_categories, tour_packages, special_packages, site_settings) and Neon Object Storage (media_assets).",
+  "type": "object",
+  "required": ["destinations", "packages"],
+  "properties": {
+    "agencySettings": {
+      "type": "object",
+      "description": "Optional public agency details mapped to site_settings.",
+      "properties": {
+        "agencyName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "whatsappNumber": {
+          "type": "string",
+          "pattern": "^[1-9]\\d{6,14}$",
+          "description": "International digits without + or spaces (e.g. 919876543210)."
+        },
+        "bookingNotice": { "type": "string", "maxLength": 500 }
+      },
+      "additionalProperties": false
+    },
+    "categories": {
+      "type": "array",
+      "description": "Optional tour categories. Leave empty/omit to use defaults: domestic, international, honeymoon, group.",
+      "items": {
+        "type": "object",
+        "required": ["slug", "label"],
+        "properties": {
+          "slug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 120 },
+          "label": { "type": "string", "minLength": 2, "maxLength": 120 },
+          "caption": { "type": "string", "maxLength": 240, "default": "" },
+          "icon": { "type": "string", "enum": ["compass", "globe", "heart", "users"], "default": "compass" },
+          "sortOrder": { "type": "integer", "minimum": 0, "maximum": 1000, "default": 0 },
+          "status": { "type": "string", "enum": ["draft", "published", "archived"], "default": "published" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "destinations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["slug", "name", "classification", "summary", "description"],
+        "properties": {
+          "slug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 120 },
+          "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+          "country": { "type": "string", "maxLength": 120, "default": "" },
+          "region": { "type": "string", "maxLength": 120, "default": "" },
+          "classification": { "type": "string", "enum": ["domestic", "international"] },
+          "summary": { "type": "string", "minLength": 1, "maxLength": 320 },
+          "description": { "type": "string", "minLength": 1, "maxLength": 4000 },
+          "coverImage": { "$ref": "#/$defs/imageInput" },
+          "status": { "type": "string", "enum": ["draft", "published", "archived"], "default": "published" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "packages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "slug",
+          "title",
+          "destinationSlug",
+          "classification",
+          "categorySlugs",
+          "summary",
+          "description",
+          "days",
+          "nights",
+          "itinerary",
+          "inclusions"
+        ],
+        "properties": {
+          "slug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 120 },
+          "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+          "destinationSlug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 120 },
+          "classification": { "type": "string", "enum": ["domestic", "international"] },
+          "format": { "type": "string", "enum": ["private", "shared"], "default": "private" },
+          "categorySlugs": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+            "description": "Use one or more category slugs such as domestic, international, honeymoon, group."
+          },
+          "summary": { "type": "string", "minLength": 1, "maxLength": 320 },
+          "description": { "type": "string", "minLength": 1, "maxLength": 5000 },
+          "days": { "type": "integer", "minimum": 1, "maximum": 60 },
+          "nights": { "type": "integer", "minimum": 0, "maximum": 60 },
+          "minTravellers": { "type": "integer", "minimum": 1, "maximum": 50, "default": 1 },
+          "maxTravellers": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 },
+          "minDepartureTravellers": { "type": "integer", "minimum": 1, "maximum": 50, "default": 1 },
+          "travellerRules": {
+            "type": "object",
+            "properties": {
+              "adultsMin": { "type": "integer", "minimum": 1, "maximum": 50, "default": 1 },
+              "childrenAllowed": { "type": "boolean", "default": true },
+              "infantsAllowed": { "type": "boolean", "default": true },
+              "childMaxAge": { "type": "integer", "minimum": 1, "maximum": 17 },
+              "infantMaxAge": { "type": "integer", "minimum": 0, "maximum": 5 }
+            },
+            "additionalProperties": false
+          },
+          "itinerary": {
+            "type": "array",
+            "maxItems": 60,
+            "description": "Consecutive days 1..days. When status=published, length must equal days.",
+            "items": {
+              "type": "object",
+              "required": ["day", "title", "description"],
+              "properties": {
+                "day": { "type": "integer", "minimum": 1, "maximum": 60 },
+                "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+                "description": { "type": "string", "minLength": 1, "maxLength": 1500 }
+              },
+              "additionalProperties": false
+            }
+          },
+          "inclusions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+          },
+          "exclusions": {
+            "type": "array",
+            "maxItems": 50,
+            "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+          },
+          "coverImage": { "$ref": "#/$defs/imageInput" },
+          "gallery": {
+            "type": "array",
+            "maxItems": 20,
+            "items": { "$ref": "#/$defs/imageInput" }
+          },
+          "additionalInfo": {
+            "type": "object",
+            "additionalProperties": {
+              "type": ["string", "number", "boolean"]
+            },
+            "description": "Optional key/value highlights (e.g. bestSeason, pace, departureCity)."
+          },
+          "themeKey": {
+            "type": "string",
+            "enum": ["solace", "alpine", "lagoon", "terracotta", "heritage"],
+            "default": "solace"
+          },
+          "isSample": { "type": "boolean", "default": true },
+          "isFeatured": { "type": "boolean", "default": false },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "published", "archived"],
+            "default": "published"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "promotions": {
+      "type": "array",
+      "description": "Optional homepage promotional pop-up banners mapped to special_packages.",
+      "items": {
+        "type": "object",
+        "required": ["packageSlug", "categorySlug", "headline", "message", "startsAt", "endsAt"],
+        "properties": {
+          "packageSlug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "categorySlug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "headline": { "type": "string", "minLength": 2, "maxLength": 160 },
+          "message": { "type": "string", "minLength": 2, "maxLength": 400 },
+          "placement": { "type": "string", "enum": ["homepage"], "default": "homepage" },
+          "priority": { "type": "integer", "minimum": 0, "maximum": 1000, "default": 10 },
+          "enabled": { "type": "boolean", "default": true },
+          "startsAt": { "type": "string", "format": "date-time", "description": "ISO 8601 date-time, e.g. 2026-12-20T00:00:00Z" },
+          "endsAt": { "type": "string", "format": "date-time", "description": "Must be after startsAt." },
+          "bannerImage": { "$ref": "#/$defs/imageInput" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "$defs": {
+    "imageInput": {
+      "type": "object",
+      "required": ["fileName", "alt"],
+      "description": "Provide the attached JPEG/PNG/WebP/AVIF file name (max 5 MB) so it can be uploaded to Neon Object Storage.",
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Filename matching the image attachment you send (e.g. ladakh-cover.webp)."
+        },
+        "alt": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "focalX": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 },
+        "focalY": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 }
+      },
+      "additionalProperties": false
+    }
+  }
+}

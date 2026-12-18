@@ -51,7 +51,7 @@ const philosophyPoints = [
   [
     "headphones",
     "Direct planner access",
-    "Speak with a real travel specialist on WhatsApp or email—never a ticket queue.",
+    "Speak with a real travel specialist on WhatsApp—never a ticket queue.",
   ],
 ];
 
@@ -99,7 +99,7 @@ const faqs = [
   ],
   [
     "How do quotes and availability confirmation work?",
-    "Once you submit an enquiry via WhatsApp or email, a planner checks live room and route availability and shares a transparent breakdown before any booking.",
+    "Once you submit an enquiry on WhatsApp, a planner checks live room and route availability and shares a transparent breakdown before any booking.",
   ],
   [
     "How far in advance should I plan my trip?",

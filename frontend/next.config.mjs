@@ -18,6 +18,12 @@ if (mediaOrigin) {
   });
 }
 export default {
-  images: { remotePatterns },
+  images: {
+    localPatterns: [
+      { pathname: "/assets/**", search: "" },
+      { pathname: "/api/v1/media/**", search: "" },
+    ],
+    remotePatterns,
+  },
   env: { NEXT_PUBLIC_MEDIA_ORIGIN: mediaOrigin || "" },
 };

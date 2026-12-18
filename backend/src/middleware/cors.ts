@@ -1,0 +1,39 @@
+import type { MiddlewareHandler } from "hono";
+import { parseAllowedOrigins } from "../config/env";
+import type { AppEnv } from "../types/env";
+import { fail } from "../utils/response";
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+export const corsMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const origin = c.req.header("Origin")?.replace(/\/$/, "");
+  const allowed = parseAllowedOrigins(c.env);
+
+  c.header("Vary", "Origin");
+
+  if (origin) {
+    const isAllowed = allowed.has(origin) || allowed.has("*");
+    if (!isAllowed && !SAFE_METHODS.has(c.req.method)) {
+      return fail(c, 403, "FORBIDDEN_ORIGIN", "Request origin is not allowed.");
+    }
+    if (isAllowed) {
+      c.header("Access-Control-Allow-Origin", origin);
+      c.header("Access-Control-Allow-Credentials", "true");
+      c.header(
+        "Access-Control-Allow-Methods",
+        "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+      );
+      c.header(
+        "Access-Control-Allow-Headers",
+        "Content-Type, Authorization, Idempotency-Key, CF-Access-Jwt-Assertion, CF-Turnstile-Response, X-Request-Id",
+      );
+      c.header("Access-Control-Max-Age", "600");
+    }
+  }
+
+  if (c.req.method === "OPTIONS") {
+    return c.body(null, 204);
+  }
+
+  await next();
+};

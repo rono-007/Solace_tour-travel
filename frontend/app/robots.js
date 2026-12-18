@@ -1,8 +1,12 @@
-export default function robots() {
+import { getPublicConfig } from "../lib/config.server";
+export const dynamic = "force-dynamic";
+
+export default async function robots() {
+  const { siteUrl } = await getPublicConfig();
   return {
     rules: { userAgent: "*", allow: "/", disallow: "/api/" },
-    ...(process.env.SITE_URL
-      ? { sitemap: new URL("/sitemap.xml", process.env.SITE_URL).href }
+    ...(siteUrl
+      ? { sitemap: new URL("/sitemap.xml", siteUrl).href }
       : {}),
   };
 }

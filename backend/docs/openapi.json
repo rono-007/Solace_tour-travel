@@ -1,0 +1,1679 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Solace Tours & Travels API",
+    "version": "1.0.0",
+    "description": "Cloudflare Workers + Hono + D1 + Neon Object Storage API for Solace Tours & Travels."
+  },
+  "servers": [
+    {
+      "url": "https://solace-api.internal-dev-solace.workers.dev",
+      "description": "Cloudflare Workers"
+    },
+    {
+      "url": "http://localhost:8787",
+      "description": "Local Wrangler dev"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "CloudflareAccess": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "CF-Access-Jwt-Assertion",
+        "description": "Cloudflare Access signed JWT assertion for staff users."
+      },
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Development-only HMAC-SHA256 staff bearer token."
+      }
+    },
+    "schemas": {
+      "ErrorEnvelope": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "requestId"
+        ]
+      },
+      "TourPackageWrite": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "destinationId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "domestic",
+              "international"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "private",
+              "shared"
+            ],
+            "default": "private"
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "minItems": 1,
+            "maxItems": 10
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5000
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "nights": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60
+          },
+          "minTravellers": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 1
+          },
+          "maxTravellers": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "minDepartureTravellers": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 1
+          },
+          "travellerRules": {
+            "type": "object",
+            "properties": {
+              "adultsMin": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50,
+                "default": 1
+              },
+              "childrenAllowed": {
+                "type": "boolean",
+                "default": true
+              },
+              "infantsAllowed": {
+                "type": "boolean",
+                "default": true
+              },
+              "childMaxAge": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 17
+              },
+              "infantMaxAge": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              }
+            },
+            "default": {
+              "adultsMin": 1,
+              "childrenAllowed": true,
+              "infantsAllowed": true
+            }
+          },
+          "itinerary": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1500
+                }
+              },
+              "required": [
+                "day",
+                "title",
+                "description"
+              ]
+            },
+            "maxItems": 60,
+            "default": []
+          },
+          "inclusions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "maxItems": 50,
+            "default": []
+          },
+          "exclusions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "maxItems": 50,
+            "default": []
+          },
+          "coverImageId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "gallery": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mediaId": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "alt": {
+                  "type": "string",
+                  "maxLength": 240,
+                  "default": ""
+                },
+                "focalX": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.5
+                },
+                "focalY": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.5
+                }
+              },
+              "required": [
+                "mediaId"
+              ]
+            },
+            "maxItems": 20,
+            "default": []
+          },
+          "additionalInfo": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "default": {}
+          },
+          "themeKey": {
+            "type": "string",
+            "enum": [
+              "solace",
+              "alpine",
+              "lagoon",
+              "terracotta",
+              "heritage"
+            ],
+            "default": "solace"
+          },
+          "isSample": {
+            "type": "boolean",
+            "default": true
+          },
+          "isFeatured": {
+            "type": "boolean",
+            "default": false
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published",
+              "archived"
+            ],
+            "default": "draft"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "destinationId",
+          "classification",
+          "categoryIds",
+          "summary",
+          "description",
+          "days",
+          "nights"
+        ]
+      },
+      "TourPackageUpdate": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "destinationId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "domestic",
+              "international"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "private",
+              "shared"
+            ]
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "minItems": 1,
+            "maxItems": 10
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5000
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "nights": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60
+          },
+          "minTravellers": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "maxTravellers": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "minDepartureTravellers": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "travellerRules": {
+            "type": "object",
+            "properties": {
+              "adultsMin": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50,
+                "default": 1
+              },
+              "childrenAllowed": {
+                "type": "boolean",
+                "default": true
+              },
+              "infantsAllowed": {
+                "type": "boolean",
+                "default": true
+              },
+              "childMaxAge": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 17
+              },
+              "infantMaxAge": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              }
+            }
+          },
+          "itinerary": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1500
+                }
+              },
+              "required": [
+                "day",
+                "title",
+                "description"
+              ]
+            },
+            "maxItems": 60
+          },
+          "inclusions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "maxItems": 50
+          },
+          "exclusions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "maxItems": 50
+          },
+          "coverImageId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "gallery": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mediaId": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "alt": {
+                  "type": "string",
+                  "maxLength": 240,
+                  "default": ""
+                },
+                "focalX": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.5
+                },
+                "focalY": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.5
+                }
+              },
+              "required": [
+                "mediaId"
+              ]
+            },
+            "maxItems": 20
+          },
+          "additionalInfo": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          },
+          "themeKey": {
+            "type": "string",
+            "enum": [
+              "solace",
+              "alpine",
+              "lagoon",
+              "terracotta",
+              "heritage"
+            ]
+          },
+          "isSample": {
+            "type": "boolean"
+          },
+          "isFeatured": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published",
+              "archived"
+            ]
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "EnquiryInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string",
+                "enum": [
+                  "tour"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              "destination": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              "plan": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              "destinationRequest": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "checkIn": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "checkOut": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "preferredDate": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "travellers": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              },
+              "children": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 50
+              },
+              "infants": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 20
+              },
+              "hotelCategory": {
+                "type": "string",
+                "enum": [
+                  "",
+                  "3 Star",
+                  "4 Star",
+                  "5 Star"
+                ]
+              },
+              "flightNeeded": {
+                "type": "boolean"
+              },
+              "flightOrigin": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "notes": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "contactEmail": {
+                "type": "string",
+                "maxLength": 254
+              },
+              "turnstileToken": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            },
+            "required": [
+              "service",
+              "travellers"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string",
+                "enum": [
+                  "flight"
+                ]
+              },
+              "origin": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "destination": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "tripType": {
+                "type": "string",
+                "enum": [
+                  "round-trip",
+                  "one-way"
+                ]
+              },
+              "departureDate": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "returnDate": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "passengers": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              },
+              "cabin": {
+                "type": "string",
+                "enum": [
+                  "Economy",
+                  "Premium economy",
+                  "Business",
+                  "First"
+                ]
+              },
+              "notes": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "contactEmail": {
+                "type": "string",
+                "maxLength": 254
+              },
+              "turnstileToken": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            },
+            "required": [
+              "service",
+              "origin",
+              "destination",
+              "tripType",
+              "departureDate",
+              "passengers"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string",
+                "enum": [
+                  "hotel"
+                ]
+              },
+              "destination": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "checkIn": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "checkOut": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "guests": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              },
+              "rooms": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              },
+              "preference": {
+                "type": "string",
+                "maxLength": 160
+              },
+              "notes": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "contactEmail": {
+                "type": "string",
+                "maxLength": 254
+              },
+              "turnstileToken": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            },
+            "required": [
+              "service",
+              "destination",
+              "checkIn",
+              "checkOut",
+              "guests",
+              "rooms"
+            ]
+          }
+        ]
+      },
+      "EmailEnquiryInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string",
+                "enum": [
+                  "tour"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              "destination": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              "plan": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              "destinationRequest": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "checkIn": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "checkOut": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "preferredDate": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "travellers": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              },
+              "children": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 50
+              },
+              "infants": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 20
+              },
+              "hotelCategory": {
+                "type": "string",
+                "enum": [
+                  "",
+                  "3 Star",
+                  "4 Star",
+                  "5 Star"
+                ]
+              },
+              "flightNeeded": {
+                "type": "boolean"
+              },
+              "flightOrigin": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "notes": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "contactEmail": {
+                "type": "string",
+                "maxLength": 254
+              },
+              "turnstileToken": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            },
+            "required": [
+              "service",
+              "travellers"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string",
+                "enum": [
+                  "flight"
+                ]
+              },
+              "origin": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "destination": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "tripType": {
+                "type": "string",
+                "enum": [
+                  "round-trip",
+                  "one-way"
+                ]
+              },
+              "departureDate": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "returnDate": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "passengers": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              },
+              "cabin": {
+                "type": "string",
+                "enum": [
+                  "Economy",
+                  "Premium economy",
+                  "Business",
+                  "First"
+                ]
+              },
+              "notes": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "contactEmail": {
+                "type": "string",
+                "maxLength": 254
+              },
+              "turnstileToken": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            },
+            "required": [
+              "service",
+              "origin",
+              "destination",
+              "tripType",
+              "departureDate",
+              "passengers"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string",
+                "enum": [
+                  "hotel"
+                ]
+              },
+              "destination": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "checkIn": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "checkOut": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "guests": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              },
+              "rooms": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              },
+              "preference": {
+                "type": "string",
+                "maxLength": 160
+              },
+              "notes": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "contactEmail": {
+                "type": "string",
+                "maxLength": 254
+              },
+              "turnstileToken": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            },
+            "required": [
+              "service",
+              "destination",
+              "checkIn",
+              "checkOut",
+              "guests",
+              "rooms"
+            ]
+          }
+        ]
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Health & D1 readiness check",
+        "responses": {
+          "200": {
+            "description": "Service and database healthy"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/public-config": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Public non-sensitive agency configuration",
+        "responses": {
+          "200": {
+            "description": "Public configuration payload"
+          }
+        }
+      }
+    },
+    "/api/v1/tour-types": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "List published tour categories",
+        "responses": {
+          "200": {
+            "description": "Tour category list"
+          }
+        }
+      }
+    },
+    "/api/v1/tour-types/{type}/destinations": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "List published destinations for a tour category",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "type",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Destinations with plan counts"
+          },
+          "404": {
+            "description": "Category not found"
+          }
+        }
+      }
+    },
+    "/api/v1/tour-types/{type}/destinations/{destination}/plans": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "List published plans for a category and destination",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "type",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "destination",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "required": false,
+            "name": "days",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published plan summaries and destination info"
+          },
+          "404": {
+            "description": "Category or destination not found"
+          }
+        }
+      }
+    },
+    "/api/v1/tour-types/{type}/destinations/{destination}/plans/{plan}": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Get full published plan itinerary and details (public slug-only DTO)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "type",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "destination",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "plan",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full plan itinerary without internal IDs"
+          },
+          "404": {
+            "description": "Plan not found or unpublished"
+          }
+        }
+      }
+    },
+    "/api/v1/packages": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Search, filter, and paginate published packages",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "type",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "destination",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "domestic",
+                "international"
+              ]
+            },
+            "required": false,
+            "name": "classification",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "private",
+                "shared"
+              ]
+            },
+            "required": false,
+            "name": "format",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "required": false,
+            "name": "minDays",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "required": false,
+            "name": "maxDays",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "required": false,
+            "name": "featured",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated tour packages"
+          }
+        }
+      }
+    },
+    "/api/v1/special-packages": {
+      "get": {
+        "tags": [
+          "Promotions"
+        ],
+        "summary": "Get active homepage special package promotion",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "placement",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active offer or null"
+          }
+        }
+      }
+    },
+    "/api/v1/media/{id}": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Serve a published media asset from Neon Object Storage",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image binary stream"
+          },
+          "404": {
+            "description": "Unpublished or missing media asset"
+          }
+        }
+      }
+    },
+    "/api/v1/enquiries/whatsapp": {
+      "post": {
+        "tags": [
+          "Enquiries"
+        ],
+        "summary": "Validate enquiry and format WhatsApp draft link (no DB write)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnquiryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "WhatsApp draft payload"
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "WhatsApp number unconfigured"
+          }
+        }
+      }
+    },
+    "/api/v1/enquiries/email": {
+      "post": {
+        "tags": [
+          "Enquiries"
+        ],
+        "summary": "Persist email enquiry and atomic email outbox job with idempotency",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            },
+            "required": true,
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailEnquiryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Enquiry queued for delivery"
+          },
+          "409": {
+            "description": "Idempotency-Key payload conflict"
+          },
+          "422": {
+            "description": "Validation error"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/me": {
+      "get": {
+        "tags": [
+          "Admin Auth"
+        ],
+        "security": [
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get authenticated staff profile & permissions",
+        "responses": {
+          "200": {
+            "description": "Staff identity"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/analytics/dashboard": {
+      "get": {
+        "tags": [
+          "Admin Analytics"
+        ],
+        "security": [
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get staff dashboard metrics",
+        "responses": {
+          "200": {
+            "description": "Dashboard counters"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tours": {
+      "post": {
+        "tags": [
+          "Admin Tours"
+        ],
+        "security": [
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create a new tour package",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourPackageWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created package"
+          },
+          "409": {
+            "description": "Slug conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tours/{id}": {
+      "patch": {
+        "tags": [
+          "Admin Tours"
+        ],
+        "security": [
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Update tour package with optimistic version lock",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourPackageUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated package"
+          },
+          "409": {
+            "description": "Version conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tours/{id}/publish": {
+      "post": {
+        "tags": [
+          "Admin Tours"
+        ],
+        "security": [
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Validate completeness and publish tour package",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published"
+          },
+          "422": {
+            "description": "Incomplete itinerary or inclusions"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/media": {
+      "post": {
+        "tags": [
+          "Admin Media"
+        ],
+        "security": [
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Upload validated image to Neon Object Storage and register in D1",
+        "responses": {
+          "201": {
+            "description": "Uploaded media metadata"
+          },
+          "422": {
+            "description": "Invalid image"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/media/{id}": {
+      "delete": {
+        "tags": [
+          "Admin Media"
+        ],
+        "security": [
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Delete unreferenced image from Neon Object Storage and D1",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted"
+          },
+          "409": {
+            "description": "Asset still referenced"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/enquiries": {
+      "get": {
+        "tags": [
+          "Admin Enquiries"
+        ],
+        "security": [
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List enquiries for staff review",
+        "responses": {
+          "200": {
+            "description": "Enquiries list"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "tags": [
+          "Admin Audit"
+        ],
+        "security": [
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Query immutable staff audit trail",
+        "responses": {
+          "200": {
+            "description": "Audit records"
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}

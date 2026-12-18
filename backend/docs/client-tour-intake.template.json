@@ -1,0 +1,110 @@
+{
+  "agencySettings": {
+    "agencyName": "Solace Tours and Travels",
+    "whatsappNumber": "919876543210",
+    "bookingNotice": "Sample itineraries are starting points. Confirm dates, stays and pricing directly with Solace."
+  },
+  "categories": [
+    { "slug": "domestic", "label": "Domestic Tours", "caption": "Closer to home", "icon": "compass", "sortOrder": 1, "status": "published" },
+    { "slug": "international", "label": "International Tours", "caption": "Across borders", "icon": "globe", "sortOrder": 2, "status": "published" },
+    { "slug": "honeymoon", "label": "Honeymoon Packages", "caption": "Time for two", "icon": "heart", "sortOrder": 3, "status": "published" },
+    { "slug": "group", "label": "Group Tours", "caption": "Better together", "icon": "users", "sortOrder": 4, "status": "published" }
+  ],
+  "destinations": [
+    {
+      "slug": "kashmir",
+      "name": "Kashmir",
+      "country": "India",
+      "region": "Jammu & Kashmir",
+      "classification": "domestic",
+      "summary": "Still mornings on Dal Lake and cedar-lined mountain valleys.",
+      "description": "Unwind between Srinagar houseboats, alpine meadows in Gulmarg, and quiet riverside walks in Pahalgam.",
+      "coverImage": {
+        "fileName": "kashmir-cover.webp",
+        "alt": "Wooden shikara boats on Dal Lake with snow-capped peaks in Kashmir",
+        "focalX": 0.5,
+        "focalY": 0.45
+      },
+      "status": "published"
+    }
+  ],
+  "packages": [
+    {
+      "slug": "kashmir-valley-retreat-6-days",
+      "title": "Kashmir Valley Retreat",
+      "destinationSlug": "kashmir",
+      "classification": "domestic",
+      "format": "private",
+      "categorySlugs": ["domestic", "honeymoon"],
+      "summary": "Six calm days across Srinagar, Gulmarg, and Pahalgam.",
+      "description": "Designed for unhurried pacing with handpicked boutique stays, private local transfers, and flexible afternoon hours.",
+      "days": 6,
+      "nights": 5,
+      "minTravellers": 2,
+      "maxTravellers": 16,
+      "minDepartureTravellers": 2,
+      "travellerRules": {
+        "adultsMin": 1,
+        "childrenAllowed": true,
+        "infantsAllowed": true,
+        "childMaxAge": 11,
+        "infantMaxAge": 2
+      },
+      "itinerary": [
+        { "day": 1, "title": "Arrive in Srinagar", "description": "Private airport pickup, check in to your lakefront stay, and evening shikara ride." },
+        { "day": 2, "title": "Mughal Gardens & Old City", "description": "Visit Nishat Bagh, Shalimar Bagh, and heritage craft quarters at an easy pace." },
+        { "day": 3, "title": "Drive to Gulmarg", "description": "Morning drive to the alpine meadows with optional Gondola phase tickets." },
+        { "day": 4, "title": "Gulmarg to Pahalgam", "description": "Scenic valley transfer with stops at saffron fields and riverside viewpoints." },
+        { "day": 5, "title": "Lidder Valley Leisure", "description": "Quiet day exploring Betaab Valley or relaxing by the Lidder river." },
+        { "day": 6, "title": "Departure from Srinagar", "description": "Morning breakfast and private transfer to Srinagar airport for your flight home." }
+      ],
+      "inclusions": [
+        "5 nights accommodation on twin/double sharing basis",
+        "Daily breakfast and dinner",
+        "Private chauffeur-driven vehicle for all transfers and sightseeing",
+        "One evening shikara ride on Dal Lake"
+      ],
+      "exclusions": [
+        "Domestic airfare or train tickets",
+        "Gulmarg Gondola cable car tickets",
+        "Lunches, tips, and personal expenses"
+      ],
+      "coverImage": {
+        "fileName": "kashmir-retreat-cover.webp",
+        "alt": "Pine valley and snowy ridge in Gulmarg, Kashmir",
+        "focalX": 0.5,
+        "focalY": 0.5
+      },
+      "gallery": [
+        {
+          "fileName": "kashmir-gallery-1.webp",
+          "alt": "Morning mist over Lidder river in Pahalgam",
+          "focalX": 0.5,
+          "focalY": 0.5
+        }
+      ],
+      "additionalInfo": {
+        "bestSeason": "April to October & December to February",
+        "startingPoint": "Srinagar Airport (SXR)",
+        "pace": "Unhurried"
+      },
+      "themeKey": "alpine",
+      "isSample": true,
+      "isFeatured": true,
+      "status": "published"
+    }
+  ],
+  "promotions": [
+    {
+      "packageSlug": "kashmir-valley-retreat-6-days",
+      "categorySlug": "domestic",
+      "headline": "Spring Bloom in Kashmir",
+      "message": "Early tulip season dates now open with handpicked boutique stays.",
+      "placement": "homepage",
+      "priority": 10,
+      "enabled": false,
+      "startsAt": "2027-03-01T00:00:00Z",
+      "endsAt": "2027-04-30T23:59:59Z"
+    }
+  ]
+}

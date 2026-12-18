@@ -6,6 +6,7 @@ export default function Media({ image, sizes }) {
   const prefix = process.env.NEXT_PUBLIC_MEDIA_ORIGIN;
   const approved =
     image?.url?.startsWith("/assets/") ||
+    image?.url?.startsWith("/api/v1/media/") ||
     (prefix && image?.url?.startsWith(prefix.replace(/\/$/, "") + "/"));
   return (
     <Image

@@ -3,8 +3,11 @@ import {
   getDestinations,
   getPlans,
 } from "../features/tours/catalogue.server";
+import { getPublicConfig } from "../lib/config.server";
+export const dynamic = "force-dynamic";
 export default async function sitemap() {
-  if (!process.env.SITE_URL) return [];
+  const { siteUrl } = await getPublicConfig();
+  if (!siteUrl) return [];
   const paths = new Set(["/", "/flights", "/hotels"]);
   for (const type of await getTypes()) {
     paths.add("/tours/" + type.slug);
@@ -17,6 +20,6 @@ export default async function sitemap() {
     }
   }
   return [...paths].map((path) => ({
-    url: new URL(path, process.env.SITE_URL).href,
+    url: new URL(path, siteUrl).href,
   }));
 }

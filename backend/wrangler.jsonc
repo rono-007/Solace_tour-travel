@@ -1,0 +1,63 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "solace-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "ENVIRONMENT": "development",
+    "AWS_REGION": "ap-southeast-1",
+    "S3_BUCKET": "uploads",
+    "ALLOWED_ORIGINS": "http://localhost:3000,http://127.0.0.1:3000"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "solace-db",
+      "database_id": "c0832b35-e3ba-4a58-afc6-cfc9533b467c",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": ["*/2 * * * *"]
+  },
+  "env": {
+    "staging": {
+      "name": "solace-api-staging",
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "AWS_REGION": "ap-southeast-1",
+        "S3_BUCKET": "uploads",
+        "ALLOWED_ORIGINS": "https://staging.solacetours.example"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "solace-db-staging",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "migrations"
+        }
+      ]
+    },
+    "production": {
+      "name": "solace-api",
+      "vars": {
+        "ENVIRONMENT": "production",
+        "AWS_REGION": "ap-southeast-1",
+        "S3_BUCKET": "uploads",
+        "ALLOWED_ORIGINS": "https://solacetours.example,https://solace-api.internal-dev-solace.workers.dev"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "solace-db",
+          "database_id": "c0832b35-e3ba-4a58-afc6-cfc9533b467c",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
+}

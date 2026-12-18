@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { whatsappLink, validNumber } from "../../lib/whatsapp";
 
+const EMAIL_ENQUIRY_ENABLED = false;
+
 export default function EnquiryForm({
   service,
   context = {},
@@ -36,6 +38,7 @@ export default function EnquiryForm({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [emailMode, setEmailMode] = useState(false);
+  const activeEmailMode = EMAIL_ENQUIRY_ENABLED && emailMode;
   const attempt = useRef(null);
   const preview = useRef(null);
   async function submit(event) {
@@ -80,7 +83,7 @@ export default function EnquiryForm({
     setDraft(null);
     try {
       const response = await fetch(
-        "/api/enquiries/" + (emailMode ? "email" : "whatsapp"),
+        "/api/enquiries/" + (activeEmailMode ? "email" : "whatsapp"),
         {
           method: "POST",
           headers: {
@@ -96,7 +99,7 @@ export default function EnquiryForm({
           result.error?.message ||
             "The enquiry service is unavailable. Your details are still here.",
         );
-      if (emailMode) {
+      if (activeEmailMode) {
         setStatus(
           "Enquiry received. Your email request is queued for the Solace team.",
         );
@@ -380,7 +383,7 @@ export default function EnquiryForm({
             placeholder="Special requests, meal preferences, or pace..."
           />
         </label>
-        {emailMode && (
+        {activeEmailMode && (
           <label>
             Contact email
             <input
@@ -395,22 +398,24 @@ export default function EnquiryForm({
         <button className="btn" disabled={busy} type="submit">
           {busy
             ? "Preparing enquiry…"
-            : emailMode
+            : activeEmailMode
               ? "Send by email"
               : "Continue on WhatsApp"}
         </button>
-        <button
-          className="text-action"
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            setEmailMode(!emailMode);
-            setStatus("");
-            setDraft(null);
-          }}
-        >
-          {emailMode ? "Use WhatsApp instead" : "Use email instead"}
-        </button>
+        {EMAIL_ENQUIRY_ENABLED && (
+          <button
+            className="text-action"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setEmailMode(!emailMode);
+              setStatus("");
+              setDraft(null);
+            }}
+          >
+            {activeEmailMode ? "Use WhatsApp instead" : "Use email instead"}
+          </button>
+        )}
       </form>
       <p role="status">{status}</p>
       {status && !draft && plainLink && (

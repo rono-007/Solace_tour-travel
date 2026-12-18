@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Media from "../../components/media";
+import { getPublicConfig } from "../../lib/config.server";
 import StayAtelier from "./stay-atelier";
 import styles from "./hotels.module.css";
 
@@ -9,8 +10,10 @@ export const metadata = {
     "Tell us where you’re heading, who’s travelling and the kind of stay you have in mind.",
   alternates: { canonical: "/hotels" },
 };
+export const dynamic = "force-dynamic";
 
-export default function HotelsPage() {
+export default async function HotelsPage() {
+  const { whatsappNumber } = await getPublicConfig();
   return (
     <main className={styles.hotels}>
       <section className={styles.hero} aria-label="Hotel enquiries overview">
@@ -49,7 +52,7 @@ export default function HotelsPage() {
       </section>
 
       <div className="wrap">
-        <StayAtelier number={process.env.WHATSAPP_NUMBER || ""} />
+        <StayAtelier number={whatsappNumber || ""} />
       </div>
     </main>
   );
