@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "solace-api",
+  "name": "solace-api-dev",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-10",
   "compatibility_flags": ["nodejs_compat"],
@@ -11,15 +11,37 @@
     "ENVIRONMENT": "development",
     "AWS_REGION": "ap-southeast-1",
     "S3_BUCKET": "uploads",
+    "MEDIA_KEY_PREFIX": "dev",
     "ALLOWED_ORIGINS": "http://localhost:3000,http://127.0.0.1:3000"
   },
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "solace-db",
-      "database_id": "c0832b35-e3ba-4a58-afc6-cfc9533b467c",
+      "database_name": "solace-db-dev",
+      "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "RATE_LIMITER",
+        "class_name": "RateLimiter"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["RateLimiter"]
+    }
+  ],
+  "ratelimits": [
+    { "name": "RL_PUBLIC_ENQUIRY", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } },
+    { "name": "RL_AUTH", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_ANALYTICS", "namespace_id": "1003", "simple": { "limit": 40, "period": 60 } },
+    { "name": "RL_ADMIN_WRITE", "namespace_id": "1004", "simple": { "limit": 60, "period": 60 } },
+    { "name": "RL_MEDIA_UPLOAD", "namespace_id": "1005", "simple": { "limit": 15, "period": 60 } }
   ],
   "triggers": {
     "crons": ["*/2 * * * *"]
@@ -31,7 +53,9 @@
         "ENVIRONMENT": "staging",
         "AWS_REGION": "ap-southeast-1",
         "S3_BUCKET": "uploads",
-        "ALLOWED_ORIGINS": "https://staging.solacetours.example"
+        "MEDIA_KEY_PREFIX": "staging"
+        // Configure ALLOWED_ORIGINS, SITE_URL, MEDIA_ORIGIN, TURNSTILE_ALLOWED_HOSTNAMES
+        // and secrets (CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD, AWS_*, RESEND_*) in Cloudflare staging env.
       },
       "d1_databases": [
         {
@@ -40,7 +64,25 @@
           "database_id": "00000000-0000-0000-0000-000000000000",
           "migrations_dir": "migrations"
         }
-      ]
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "RATE_LIMITER",
+            "class_name": "RateLimiter"
+          }
+        ]
+      },
+      "ratelimits": [
+        { "name": "RL_PUBLIC_ENQUIRY", "namespace_id": "2001", "simple": { "limit": 20, "period": 60 } },
+        { "name": "RL_AUTH", "namespace_id": "2002", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RL_ANALYTICS", "namespace_id": "2003", "simple": { "limit": 40, "period": 60 } },
+        { "name": "RL_ADMIN_WRITE", "namespace_id": "2004", "simple": { "limit": 60, "period": 60 } },
+        { "name": "RL_MEDIA_UPLOAD", "namespace_id": "2005", "simple": { "limit": 15, "period": 60 } }
+      ],
+      "triggers": {
+        "crons": ["*/2 * * * *"]
+      }
     },
     "production": {
       "name": "solace-api",
@@ -48,7 +90,9 @@
         "ENVIRONMENT": "production",
         "AWS_REGION": "ap-southeast-1",
         "S3_BUCKET": "uploads",
-        "ALLOWED_ORIGINS": "https://solacetours.example,https://solace-api.internal-dev-solace.workers.dev"
+        "MEDIA_KEY_PREFIX": "prod"
+        // Mandatory before serving production traffic (fail closed if unset):
+        // ALLOWED_ORIGINS, CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD, AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY.
       },
       "d1_databases": [
         {
@@ -57,7 +101,25 @@
           "database_id": "c0832b35-e3ba-4a58-afc6-cfc9533b467c",
           "migrations_dir": "migrations"
         }
-      ]
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "RATE_LIMITER",
+            "class_name": "RateLimiter"
+          }
+        ]
+      },
+      "ratelimits": [
+        { "name": "RL_PUBLIC_ENQUIRY", "namespace_id": "3001", "simple": { "limit": 20, "period": 60 } },
+        { "name": "RL_AUTH", "namespace_id": "3002", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RL_ANALYTICS", "namespace_id": "3003", "simple": { "limit": 40, "period": 60 } },
+        { "name": "RL_ADMIN_WRITE", "namespace_id": "3004", "simple": { "limit": 60, "period": 60 } },
+        { "name": "RL_MEDIA_UPLOAD", "namespace_id": "3005", "simple": { "limit": 15, "period": 60 } }
+      ],
+      "triggers": {
+        "crons": ["*/2 * * * *"]
+      }
     }
   }
 }

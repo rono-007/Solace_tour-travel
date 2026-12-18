@@ -3,8 +3,9 @@ import { backendFetch, hasBackendConnection } from "../../../../../lib/api.serve
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const VERSION_REGEX = /^[1-9]\d{0,9}$/;
 
-export async function GET(_request, { params }) {
+export async function GET(request, { params }) {
   const { id } = await params;
   if (!id || !UUID_REGEX.test(id)) {
     return NextResponse.json(
@@ -20,11 +21,15 @@ export async function GET(_request, { params }) {
     );
   }
 
+  const version = request.nextUrl?.searchParams?.get("v") || "";
+  const validVersion = VERSION_REGEX.test(version) ? version : "";
+  const backendPath = validVersion ? `/media/${id}?v=${validVersion}` : `/media/${id}`;
+
   try {
-    const upstream = await backendFetch(`/media/${id}`, {
+    const upstream = await backendFetch(backendPath, {
       method: "GET",
       headers: { Accept: "image/*" },
-      cache: "force-cache",
+      cache: validVersion ? "force-cache" : "no-store",
     });
 
     if (!upstream.ok) {
@@ -41,7 +46,10 @@ export async function GET(_request, { params }) {
     );
     headers.set(
       "Cache-Control",
-      upstream.headers.get("Cache-Control") || "public, max-age=31536000, immutable",
+      upstream.headers.get("Cache-Control") ||
+        (validVersion
+          ? "public, max-age=31536000, immutable"
+          : "public, max-age=300"),
     );
     headers.set("X-Content-Type-Options", "nosniff");
     const etag = upstream.headers.get("ETag");

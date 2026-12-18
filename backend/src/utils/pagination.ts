@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "../validators/zod";
 
 export const paginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(1000).default(1),

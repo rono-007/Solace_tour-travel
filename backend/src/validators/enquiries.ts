@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 import { isoDateSchema, slugSchema } from "./common";
 
 const optionalShortString = (max: number) =>
@@ -12,58 +12,64 @@ const optionalIsoDate = z.preprocess(
   isoDateSchema.optional(),
 );
 
-export const tourEnquiryBaseSchema = z.object({
-  service: z.literal("tour"),
-  name: optionalShortString(120),
-  type: slugSchema.optional(),
-  destination: slugSchema.optional(),
-  plan: slugSchema.optional(),
-  destinationRequest: optionalShortString(120),
-  checkIn: optionalIsoDate,
-  checkOut: optionalIsoDate,
-  preferredDate: optionalIsoDate,
-  travellers: z.number().int().min(1).max(50),
-  children: z.number().int().min(0).max(50).optional(),
-  infants: z.number().int().min(0).max(20).optional(),
-  hotelCategory: z
-    .enum(["", "3 Star", "4 Star", "5 Star"])
-    .optional()
-    .transform((val) => (val === "" ? undefined : val)),
-  flightNeeded: z.boolean().optional(),
-  flightOrigin: optionalShortString(120),
-  notes: optionalShortString(1000),
-  contactEmail: optionalShortString(254),
-  turnstileToken: optionalShortString(2048),
-});
+export const tourEnquiryBaseSchema = z
+  .object({
+    service: z.literal("tour"),
+    name: optionalShortString(120),
+    type: slugSchema.optional(),
+    destination: slugSchema.optional(),
+    plan: slugSchema.optional(),
+    destinationRequest: optionalShortString(120),
+    checkIn: optionalIsoDate,
+    checkOut: optionalIsoDate,
+    preferredDate: optionalIsoDate,
+    travellers: z.number().int().min(1).max(50),
+    children: z.number().int().min(0).max(50).optional(),
+    infants: z.number().int().min(0).max(20).optional(),
+    hotelCategory: z
+      .enum(["", "3 Star", "4 Star", "5 Star"])
+      .optional()
+      .transform((val) => (val === "" ? undefined : val)),
+    flightNeeded: z.boolean().optional(),
+    flightOrigin: optionalShortString(120),
+    notes: optionalShortString(1000),
+    contactEmail: optionalShortString(254),
+    turnstileToken: optionalShortString(2048),
+  })
+  .strict();
 
-export const flightEnquiryBaseSchema = z.object({
-  service: z.literal("flight"),
-  origin: z.string().trim().min(1).max(120),
-  destination: z.string().trim().min(1).max(120),
-  tripType: z.enum(["round-trip", "one-way"]),
-  departureDate: isoDateSchema,
-  returnDate: optionalIsoDate,
-  passengers: z.number().int().min(1).max(50),
-  cabin: z
-    .enum(["Economy", "Premium economy", "Business", "First"])
-    .optional(),
-  notes: optionalShortString(1000),
-  contactEmail: optionalShortString(254),
-  turnstileToken: optionalShortString(2048),
-});
+export const flightEnquiryBaseSchema = z
+  .object({
+    service: z.literal("flight"),
+    origin: z.string().trim().min(1).max(120),
+    destination: z.string().trim().min(1).max(120),
+    tripType: z.enum(["round-trip", "one-way"]),
+    departureDate: isoDateSchema,
+    returnDate: optionalIsoDate,
+    passengers: z.number().int().min(1).max(50),
+    cabin: z
+      .enum(["Economy", "Premium economy", "Business", "First"])
+      .optional(),
+    notes: optionalShortString(1000),
+    contactEmail: optionalShortString(254),
+    turnstileToken: optionalShortString(2048),
+  })
+  .strict();
 
-export const hotelEnquiryBaseSchema = z.object({
-  service: z.literal("hotel"),
-  destination: z.string().trim().min(1).max(120),
-  checkIn: isoDateSchema,
-  checkOut: isoDateSchema,
-  guests: z.number().int().min(1).max(50),
-  rooms: z.number().int().min(1).max(50),
-  preference: optionalShortString(160),
-  notes: optionalShortString(1000),
-  contactEmail: optionalShortString(254),
-  turnstileToken: optionalShortString(2048),
-});
+export const hotelEnquiryBaseSchema = z
+  .object({
+    service: z.literal("hotel"),
+    destination: z.string().trim().min(1).max(120),
+    checkIn: isoDateSchema,
+    checkOut: isoDateSchema,
+    guests: z.number().int().min(1).max(50),
+    rooms: z.number().int().min(1).max(50),
+    preference: optionalShortString(160),
+    notes: optionalShortString(1000),
+    contactEmail: optionalShortString(254),
+    turnstileToken: optionalShortString(2048),
+  })
+  .strict();
 
 function validateServiceSpecificRules(
   data:
@@ -100,7 +106,7 @@ function validateServiceSpecificRules(
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["returnDate"],
-          message: "Return date must be on or after departure.",
+          message: "Return date must be on or after departure date.",
         });
       }
     }
@@ -125,23 +131,19 @@ export const enquiryInputSchema = enquiryInputBaseUnion.superRefine(
   validateServiceSpecificRules,
 );
 
-export const emailEnquiryInputSchema = enquiryInputBaseUnion.superRefine(
-  (data, ctx) => {
-    validateServiceSpecificRules(data, ctx);
-    const emailResult = z
-      .string()
-      .trim()
-      .email("Please enter a valid contact email.")
-      .max(254)
-      .safeParse(data.contactEmail);
-    if (!emailResult.success) {
+export const emailEnquiryInputSchema = enquiryInputBaseUnion
+  .superRefine(validateServiceSpecificRules)
+  .superRefine((data, ctx) => {
+    if (
+      !data.contactEmail ||
+      !z.string().email().safeParse(data.contactEmail).success
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["contactEmail"],
-        message: "A valid contact email is required.",
+        message: "A valid contact email address is required.",
       });
     }
-  },
-);
+  });
 
 export type EnquiryInput = z.infer<typeof enquiryInputSchema>;

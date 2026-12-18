@@ -23,6 +23,12 @@ export const tourTypes = [
     caption: "Better together",
     icon: "users",
   },
+  {
+    slug: "family",
+    label: "Family Tours",
+    caption: "Comfortable multi-generation pacing",
+    icon: "users",
+  },
 ];
 
 export const destinations = [
@@ -75,7 +81,8 @@ const drafts = [
     "bali-discovery-5-days",
     "Bali Discovery",
     "terracotta",
-    ["international", "honeymoon", "group"],
+    ["international", "family", "honeymoon", "group"],
+    "private",
     [
       "Arrive in Bali",
       "Ubud and the rice terraces",
@@ -90,6 +97,7 @@ const drafts = [
     "Sikkim Mountain Escape",
     "alpine",
     ["domestic", "group"],
+    "private",
     [
       "Arrive in Gangtok",
       "Monasteries and local markets",
@@ -104,6 +112,7 @@ const drafts = [
     "Europe Highlights",
     "heritage",
     ["international", "group"],
+    "shared",
     [
       "Arrive in London",
       "Explore London",
@@ -120,6 +129,7 @@ const drafts = [
     "Grand Europe",
     "solace",
     ["international", "group"],
+    "shared",
     [
       "Arrive in London",
       "London landmarks",
@@ -141,6 +151,7 @@ const drafts = [
     "Maldives Lagoon Escape",
     "lagoon",
     ["international", "honeymoon"],
+    "private",
     [
       "Arrive on the island",
       "Lagoon and beach time",
@@ -196,7 +207,7 @@ const dayDescriptions = {
 };
 
 export const plans = drafts.map(
-  ([destination, slug, title, themeKey, types, days]) => {
+  ([destination, slug, title, themeKey, types, format, days]) => {
     const place = destinations.find((item) => item.slug === destination);
     return {
       id: slug,
@@ -205,8 +216,19 @@ export const plans = drafts.map(
       title,
       themeKey,
       types,
+      format,
       days: days.length,
       nights: days.length - 1,
+      minTravellers: 1,
+      maxTravellers: 50,
+      minDepartureTravellers: 2,
+      travellerRules: {
+        adultsMin: 1,
+        childrenAllowed: true,
+        infantsAllowed: true,
+        countChildrenTowardOccupancy: true,
+        countInfantsTowardOccupancy: false,
+      },
       summary: place.summary,
       description: place.description,
       coverImage: place.coverImage,

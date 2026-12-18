@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { trackAnalyticsEvent } from "../../lib/analytics.client";
 const shown = new Set();
 export default function OfferToast({ offer }) {
   const [visible, setVisible] = useState(false);
@@ -24,6 +25,14 @@ export default function OfferToast({ offer }) {
     } catch {}
     shown.add(key);
     setVisible(true);
+    const parts = offer.planPath.split("/").filter(Boolean);
+    trackAnalyticsEvent({
+      eventType: "offer_shown",
+      categorySlug: parts[1] || undefined,
+      destinationSlug: parts[2] || undefined,
+      packageSlug: parts[3] || undefined,
+      metadata: { revision: offer.revision },
+    });
   }, [offer]);
   useEffect(() => {
     if (!visible || !offer) return;

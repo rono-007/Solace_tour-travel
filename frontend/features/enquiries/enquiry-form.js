@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { trackAnalyticsEvent } from "../../lib/analytics.client";
 import { whatsappLink, validNumber } from "../../lib/whatsapp";
 
 const EMAIL_ENQUIRY_ENABLED = false;
@@ -10,6 +11,8 @@ export default function EnquiryForm({
   title = "",
   initial = {},
   number = "",
+  turnstileSiteKey = "",
+  travellerRules = null,
 }) {
   const [tripType, setTripType] = useState("round-trip");
   const [cabin, setCabin] = useState(initial.cabin || "Economy");
@@ -20,6 +23,9 @@ export default function EnquiryForm({
     initial.preference || "",
   );
   const [flightNeeded, setFlightNeeded] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const turnstileRef = useRef(null);
+  const widgetIdRef = useRef(null);
 
   useEffect(() => {
     if (initial.cabin) setCabin(initial.cabin);
@@ -41,6 +47,52 @@ export default function EnquiryForm({
   const activeEmailMode = EMAIL_ENQUIRY_ENABLED && emailMode;
   const attempt = useRef(null);
   const preview = useRef(null);
+
+  useEffect(() => {
+    if (!turnstileSiteKey || typeof window === "undefined") return;
+    let active = true;
+
+    const mountWidget = () => {
+      if (!active || !turnstileRef.current || !window.turnstile) return;
+      if (widgetIdRef.current !== null) return;
+      widgetIdRef.current = window.turnstile.render(turnstileRef.current, {
+        sitekey: turnstileSiteKey,
+        action: "enquiry",
+        theme: "light",
+        callback: (token) => setTurnstileToken(token || ""),
+        "expired-callback": () => setTurnstileToken(""),
+        "error-callback": () => setTurnstileToken(""),
+      });
+    };
+
+    if (window.turnstile) {
+      mountWidget();
+    } else {
+      const existing = document.querySelector(
+        'script[src*="challenges.cloudflare.com/turnstile"]',
+      );
+      if (!existing) {
+        const script = document.createElement("script");
+        script.src =
+          "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.defer = true;
+        script.onload = mountWidget;
+        document.head.appendChild(script);
+      } else {
+        existing.addEventListener("load", mountWidget);
+      }
+    }
+
+    return () => {
+      active = false;
+      if (widgetIdRef.current !== null && window.turnstile?.remove) {
+        window.turnstile.remove(widgetIdRef.current);
+        widgetIdRef.current = null;
+      }
+    };
+  }, [turnstileSiteKey]);
+
   async function submit(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -75,6 +127,44 @@ export default function EnquiryForm({
         payload[key] = Number(payload[key]);
       }
     }
+
+    if (service === "tour" && travellerRules) {
+      const adults = Number(payload.travellers || 0);
+      const kids = Number(payload.children || 0);
+      const babies = Number(payload.infants || 0);
+      const adultsMin = travellerRules.adultsMin ?? 1;
+      if (adults < adultsMin) {
+        setStatus(`This itinerary requires at least ${adultsMin} adult(s).`);
+        return;
+      }
+      if (travellerRules.childrenAllowed === false && kids > 0) {
+        setStatus("Children cannot be added to this itinerary.");
+        return;
+      }
+      if (travellerRules.infantsAllowed === false && babies > 0) {
+        setStatus("Infants cannot be added to this itinerary.");
+        return;
+      }
+      const counted =
+        adults +
+        (travellerRules.countChildrenTowardOccupancy !== false ? kids : 0) +
+        (travellerRules.countInfantsTowardOccupancy === true ? babies : 0);
+      const minT = travellerRules.minTravellers ?? 1;
+      const maxT = travellerRules.maxTravellers ?? 50;
+      if (counted < minT || counted > maxT) {
+        setStatus(`This itinerary accepts ${minT} to ${maxT} counted travellers per enquiry.`);
+        return;
+      }
+    }
+
+    if (turnstileSiteKey) {
+      if (!turnstileToken) {
+        setStatus("Please complete the verification check below.");
+        return;
+      }
+      payload.turnstileToken = turnstileToken;
+    }
+
     const serialized = JSON.stringify(payload);
     if (!attempt.current || attempt.current.body !== serialized)
       attempt.current = { body: serialized, key: crypto.randomUUID() };
@@ -89,6 +179,7 @@ export default function EnquiryForm({
           headers: {
             "Content-Type": "application/json",
             "Idempotency-Key": attempt.current.key,
+            ...(turnstileToken ? { "CF-Turnstile-Response": turnstileToken } : {}),
           },
           body: serialized,
         },
@@ -115,6 +206,15 @@ export default function EnquiryForm({
       setStatus(error.message);
     } finally {
       setBusy(false);
+      if (
+        turnstileSiteKey &&
+        widgetIdRef.current !== null &&
+        typeof window !== "undefined" &&
+        window.turnstile?.reset
+      ) {
+        window.turnstile.reset(widgetIdRef.current);
+        setTurnstileToken("");
+      }
     }
   }
   const plainLink = whatsappLink(number);
@@ -171,12 +271,15 @@ export default function EnquiryForm({
                 <input
                   name="travellers"
                   type="number"
-                  min="1"
-                  max="50"
+                  min={travellerRules?.adultsMin ?? 1}
+                  max={travellerRules?.maxTravellers ?? 50}
                   required
                   defaultValue={Math.min(
-                    50,
-                    Math.max(1, Number(initial.travellers) || 2),
+                    travellerRules?.maxTravellers ?? 50,
+                    Math.max(
+                      travellerRules?.adultsMin ?? 1,
+                      Number(initial.travellers) || 2,
+                    ),
                   )}
                 />
               </label>
@@ -186,11 +289,13 @@ export default function EnquiryForm({
                   name="children"
                   type="number"
                   min="0"
-                  max="50"
-                  defaultValue={Math.min(
-                    50,
-                    Math.max(0, Number(initial.children) || 0),
-                  )}
+                  max={travellerRules?.childrenAllowed === false ? 0 : 50}
+                  disabled={travellerRules?.childrenAllowed === false}
+                  defaultValue={
+                    travellerRules?.childrenAllowed === false
+                      ? 0
+                      : Math.min(50, Math.max(0, Number(initial.children) || 0))
+                  }
                 />
               </label>
               <label>
@@ -199,14 +304,30 @@ export default function EnquiryForm({
                   name="infants"
                   type="number"
                   min="0"
-                  max="20"
-                  defaultValue={Math.min(
-                    20,
-                    Math.max(0, Number(initial.infants) || 0),
-                  )}
+                  max={travellerRules?.infantsAllowed === false ? 0 : 20}
+                  disabled={travellerRules?.infantsAllowed === false}
+                  defaultValue={
+                    travellerRules?.infantsAllowed === false
+                      ? 0
+                      : Math.min(20, Math.max(0, Number(initial.infants) || 0))
+                  }
                 />
               </label>
             </div>
+            {travellerRules && (
+              <p className="enquiry-hint">
+                {travellerRules.minTravellers ?? 1}–
+                {travellerRules.maxTravellers ?? 50} counted travellers per
+                enquiry
+                {(travellerRules.minDepartureTravellers ?? 1) >
+                (travellerRules.minTravellers ?? 1)
+                  ? ` · Minimum ${travellerRules.minDepartureTravellers} total for departure`
+                  : ""}
+                {travellerRules.countInfantsTowardOccupancy === false
+                  ? " · Infants not counted toward limit"
+                  : ""}
+              </p>
+            )}
             <label>
               Preferred hotel
               <select name="hotelCategory" defaultValue="">
@@ -395,6 +516,9 @@ export default function EnquiryForm({
             />
           </label>
         )}
+        {turnstileSiteKey && (
+          <div className="enquiry-turnstile" ref={turnstileRef} />
+        )}
         <button className="btn" disabled={busy} type="submit">
           {busy
             ? "Preparing enquiry…"
@@ -439,6 +563,15 @@ export default function EnquiryForm({
           <a
             className="btn"
             href={whatsappLink(draft.businessNumber, draft.message)}
+            onClick={() =>
+              trackAnalyticsEvent({
+                eventType: "whatsapp_handoff",
+                service,
+                categorySlug: context.type || undefined,
+                destinationSlug: context.destination || undefined,
+                packageSlug: context.plan || undefined,
+              })
+            }
           >
             Continue on WhatsApp ↗
           </a>

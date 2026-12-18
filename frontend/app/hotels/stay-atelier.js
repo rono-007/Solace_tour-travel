@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import Media from "../../components/media";
+import SolaceEmblem from "../../components/solace-emblem";
 import EnquiryForm from "../../features/enquiries/enquiry-form";
 import styles from "./hotels.module.css";
 
@@ -75,20 +76,23 @@ const SANCTUARIES = [
 
 const STANDARDS = [
   [
+    "orientation",
     "Room orientation & quiet",
     "We request away-from-lift rooms, courtyard or terrace aspects and natural morning light wherever available.",
   ],
   [
+    "quotes",
     "Thoughtful inclusions",
     "Breakfast options, airport transfers and flexible check-in or late check-out requests are confirmed upfront.",
   ],
   [
+    "domestic",
     "Vetted neighbourhoods",
     "Every stay is chosen for how it feels to step outside—safe, walkable streets rather than isolated highways.",
   ],
 ];
 
-export default function StayAtelier({ number }) {
+export default function StayAtelier({ number, turnstileSiteKey = "" }) {
   const [selectedId, setSelectedId] = useState(SANCTUARIES[0].id);
   const active =
     SANCTUARIES.find((item) => item.id === selectedId) || SANCTUARIES[0];
@@ -153,10 +157,15 @@ export default function StayAtelier({ number }) {
         <section aria-label="Solace stay standards">
           <div className={styles.sectionLabel}>What we look for</div>
           <ul className={styles.standardsList}>
-            {STANDARDS.map(([title, copy]) => (
+            {STANDARDS.map(([variant, title, copy]) => (
               <li key={title} className={styles.standardRow}>
-                <h3>{title}</h3>
-                <p>{copy}</p>
+                <span className={styles.standardIcon} aria-hidden="true">
+                  <SolaceEmblem variant={variant} />
+                </span>
+                <div>
+                  <h3>{title}</h3>
+                  <p>{copy}</p>
+                </div>
               </li>
             ))}
           </ul>
@@ -176,6 +185,7 @@ export default function StayAtelier({ number }) {
               preference: active.preference,
             }}
             number={number}
+            turnstileSiteKey={turnstileSiteKey}
           />
           <div className={styles.folioFoot}>
             <span>Need airfare to match check-in?</span>

@@ -1,9 +1,8 @@
 import {
   OpenAPIRegistry,
   OpenApiGeneratorV31,
-  extendZodWithOpenApi,
 } from "@asteasolutions/zod-to-openapi";
-import { z } from "zod";
+import { z } from "../validators/zod";
 import {
   tourPackageUpdateSchema,
   tourPackageWriteSchema,
@@ -12,8 +11,6 @@ import {
   emailEnquiryInputSchema,
   enquiryInputSchema,
 } from "../validators/enquiries";
-
-extendZodWithOpenApi(z);
 
 export function buildOpenApiDocument(primaryServerUrl?: string) {
   const registry = new OpenAPIRegistry();
@@ -172,9 +169,12 @@ export function buildOpenApiDocument(primaryServerUrl?: string) {
     path: "/api/v1/media/{id}",
     tags: ["Media"],
     summary: "Serve a published media asset from Neon Object Storage",
-    request: { params: z.object({ id: z.string().uuid() }) },
+    request: {
+      params: z.object({ id: z.string().uuid() }),
+      query: z.object({ v: z.number().int().min(1).optional() }),
+    },
     responses: {
-      200: { description: "Image binary stream" },
+      200: { description: "Image binary stream with immutable cache headers for matching version" },
       404: { description: "Unpublished or missing media asset" },
     },
   });
@@ -234,12 +234,41 @@ export function buildOpenApiDocument(primaryServerUrl?: string) {
   });
 
   registry.registerPath({
+    method: "post",
+    path: "/api/v1/admin/logout",
+    tags: ["Admin Auth"],
+    security: adminSecurity,
+    summary: "Revoke current staff session tokens server-side and return Zero Trust Access logout URL",
+    responses: { 200: { description: "Session revoked" }, 401: { description: "Unauthorized" } },
+  });
+
+  registry.registerPath({
     method: "get",
     path: "/api/v1/admin/analytics/dashboard",
     tags: ["Admin Analytics"],
     security: adminSecurity,
     summary: "Get staff dashboard metrics",
     responses: { 200: { description: "Dashboard counters" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/admin/analytics/security",
+    tags: ["Admin Analytics"],
+    security: adminSecurity,
+    summary: "Monitor security rejections (401, 403, 429, Turnstile) over recent hours",
+    request: { query: z.object({ hours: z.number().int().min(1).max(168).optional() }) },
+    responses: { 200: { description: "Aggregated security event counts" } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/v1/admin/users/{id}/revoke-sessions",
+    tags: ["Admin Users"],
+    security: adminSecurity,
+    summary: "Immediately revoke active sessions for a staff account",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Sessions revoked" }, 403: { description: "Forbidden" } },
   });
 
   registry.registerPath({
@@ -279,11 +308,51 @@ export function buildOpenApiDocument(primaryServerUrl?: string) {
 
   registry.registerPath({
     method: "post",
+    path: "/api/v1/admin/tours/{id}/restore",
+    tags: ["Admin Tours"],
+    security: adminSecurity,
+    summary: "Restore a soft-deleted tour package as draft",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Restored package" }, 409: { description: "Version conflict" } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/v1/admin/destinations/{id}/restore",
+    tags: ["Admin Destinations"],
+    security: adminSecurity,
+    summary: "Restore a soft-deleted destination as draft",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Restored destination" } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/v1/admin/promotions/{id}/restore",
+    tags: ["Admin Promotions"],
+    security: adminSecurity,
+    summary: "Restore a soft-deleted promotion (disabled by default)",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Restored promotion" } },
+  });
+
+  registry.registerPath({
+    method: "post",
     path: "/api/v1/admin/media",
     tags: ["Admin Media"],
     security: adminSecurity,
     summary: "Upload validated image to Neon Object Storage and register in D1",
     responses: { 201: { description: "Uploaded media metadata" }, 422: { description: "Invalid image" } },
+  });
+
+  registry.registerPath({
+    method: "put",
+    path: "/api/v1/admin/media/{id}",
+    tags: ["Admin Media"],
+    security: adminSecurity,
+    summary: "Atomically upload new image version, conditionally update D1, and queue old key cleanup",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Replaced media metadata" }, 409: { description: "Version conflict" } },
   });
 
   registry.registerPath({
@@ -301,8 +370,47 @@ export function buildOpenApiDocument(primaryServerUrl?: string) {
     path: "/api/v1/admin/enquiries",
     tags: ["Admin Enquiries"],
     security: adminSecurity,
-    summary: "List enquiries for staff review",
+    summary: "List enquiries scoped by assignment/permission",
     responses: { 200: { description: "Enquiries list" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/admin/enquiries/export",
+    tags: ["Admin Enquiries"],
+    security: adminSecurity,
+    summary: "Export enquiries (audited, restricted by enquiries:export permission)",
+    responses: { 200: { description: "Exported enquiries" }, 403: { description: "Forbidden" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/admin/enquiries/{id}/outbox-events",
+    tags: ["Admin Enquiries"],
+    security: adminSecurity,
+    summary: "View immutable email delivery attempt audit history for an enquiry",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Outbox events" } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/v1/admin/enquiries/outbox/{jobId}/retry",
+    tags: ["Admin Enquiries"],
+    security: adminSecurity,
+    summary: "Requeue a failed email outbox job (restricted to failed state)",
+    request: { params: z.object({ jobId: z.string().uuid() }) },
+    responses: { 200: { description: "Job requeued" }, 409: { description: "Job not eligible" } },
+  });
+
+  registry.registerPath({
+    method: "put",
+    path: "/api/v1/admin/settings/{key}",
+    tags: ["Admin Settings"],
+    security: adminSecurity,
+    summary: "Upsert allowlisted site configuration key with optimistic lock",
+    request: { params: z.object({ key: z.string() }) },
+    responses: { 200: { description: "Setting updated" }, 409: { description: "Version conflict" } },
   });
 
   registry.registerPath({

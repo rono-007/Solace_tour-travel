@@ -93,7 +93,25 @@ export default async function PlanPage({ params, searchParams }) {
                   <Icon name="sparkles" />
                   <div>
                     <dt>Style</dt>
-                    <dd>Private &amp; flexible</dd>
+                    <dd>
+                      {record.format === "shared"
+                        ? "Shared group"
+                        : "Private & flexible"}
+                    </dd>
+                  </div>
+                </div>
+                <div className={styles.statCard}>
+                  <Icon name="users" />
+                  <div>
+                    <dt>Travellers</dt>
+                    <dd>
+                      {record.minTravellers ?? 1}–{record.maxTravellers ?? 50}{" "}
+                      guests
+                      {(record.minDepartureTravellers ?? 1) >
+                      (record.minTravellers ?? 1)
+                        ? ` (min. ${record.minDepartureTravellers} to depart)`
+                        : ""}
+                    </dd>
                   </div>
                 </div>
               </dl>
@@ -175,6 +193,13 @@ export default async function PlanPage({ params, searchParams }) {
                   title={record.title}
                   initial={await searchParams}
                   number={publicConfig.whatsappNumber || ""}
+                  turnstileSiteKey={publicConfig.turnstileSiteKey || ""}
+                  travellerRules={{
+                    minTravellers: record.minTravellers ?? 1,
+                    maxTravellers: record.maxTravellers ?? 50,
+                    minDepartureTravellers: record.minDepartureTravellers ?? 1,
+                    ...(record.travellerRules || {}),
+                  }}
                 />
               </div>
             </aside>

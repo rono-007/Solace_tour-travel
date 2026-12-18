@@ -183,18 +183,18 @@ describe("image validation and key generation", () => {
     );
   });
 
-  it("builds isolated object keys with independent media UUIDs", () => {
-    expect(buildMediaObjectKey("tours", "m-1", "webp", "cover")).toBe(
-      "tours/m-1/cover.webp",
+  it("builds isolated versioned object keys with environment prefixes", () => {
+    expect(buildMediaObjectKey("tours", "m-1", "webp", "cover", "v-1", "dev")).toBe(
+      "dev/tours/m-1/v-1-cover.webp",
     );
-    expect(buildMediaObjectKey("tours", "m-1", "webp", "gallery", "v-9")).toBe(
-      "tours/m-1/gallery/v-9.webp",
-    );
-    expect(buildMediaObjectKey("destinations", "m-2", "png", "cover")).toBe(
-      "destinations/m-2/cover.png",
-    );
-    expect(buildMediaObjectKey("promotions", "m-3", "avif", "banner")).toBe(
-      "promotions/m-3/banner.avif",
-    );
+    expect(
+      buildMediaObjectKey("tours", "m-1", "webp", "gallery", "v-9", "prod"),
+    ).toBe("prod/tours/m-1/gallery/v-9.webp");
+    expect(
+      buildMediaObjectKey("destinations", "m-2", "png", "cover", "v-2"),
+    ).toBe("destinations/m-2/v-2-cover.png");
+    expect(
+      buildMediaObjectKey("promotions", "m-3", "avif", "banner", "v-3", "staging"),
+    ).toBe("staging/promotions/m-3/v-3-banner.avif");
   });
 });

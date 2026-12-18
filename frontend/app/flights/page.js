@@ -13,7 +13,7 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function FlightsPage() {
-  const { whatsappNumber } = await getPublicConfig();
+  const { whatsappNumber, turnstileSiteKey } = await getPublicConfig();
   return (
     <main className={styles.flights}>
       <section className={styles.hero} aria-label="Flight enquiries overview">
@@ -52,7 +52,10 @@ export default async function FlightsPage() {
       </section>
 
       <div className="wrap">
-        <FlightDesk number={whatsappNumber || ""} />
+        <FlightDesk
+          number={whatsappNumber || ""}
+          turnstileSiteKey={turnstileSiteKey || ""}
+        />
       </div>
     </main>
   );

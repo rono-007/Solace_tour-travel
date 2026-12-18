@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 import { SLUG_REGEX, UUID_REGEX } from "../utils/slug";
 
 export const slugSchema = z

@@ -1,4 +1,5 @@
 import Database from "better-sqlite3";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { deflateSync } from "node:zlib";
@@ -9,6 +10,12 @@ export const TEST_JWT_SECRET =
   "test-only-hs256-admin-signing-secret-with-more-than-32-chars";
 
 export const TEST_USERS = {
+  superAdmin: {
+    id: "99999999-9999-4999-8999-999999999900",
+    email: "owner@solace.test",
+    name: "Test Super Admin",
+    roleId: "11111111-1111-4111-8111-111111111100",
+  },
   admin: {
     id: "99999999-9999-4999-8999-999999999901",
     email: "admin@solace.test",
@@ -26,6 +33,24 @@ export const TEST_USERS = {
     email: "agent@solace.test",
     name: "Test Enquiry Agent",
     roleId: "11111111-1111-4111-8111-111111111103",
+  },
+  contentEditor: {
+    id: "99999999-9999-4999-8999-999999999904",
+    email: "content@solace.test",
+    name: "Test Content Editor",
+    roleId: "11111111-1111-4111-8111-111111111104",
+  },
+  enquiryManager: {
+    id: "99999999-9999-4999-8999-999999999905",
+    email: "manager@solace.test",
+    name: "Test Enquiry Manager",
+    roleId: "11111111-1111-4111-8111-111111111105",
+  },
+  viewer: {
+    id: "99999999-9999-4999-8999-999999999906",
+    email: "viewer@solace.test",
+    name: "Test Viewer",
+    roleId: "11111111-1111-4111-8111-111111111106",
   },
 } as const;
 
@@ -214,6 +239,44 @@ export async function issueStaffToken(
 ): Promise<string> {
   const user = TEST_USERS[role];
   return signHs256Jwt({ sub: user.id, email: user.email }, TEST_JWT_SECRET, 900);
+}
+
+export async function createAccessKeySigner(kid = "cf-access-key-1") {
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
+  const publicJwk = await exportJWK(publicKey);
+  const jwk = {
+    ...publicJwk,
+    kid,
+    alg: "RS256",
+    use: "sig",
+  };
+
+  async function signAccessJwt(options: {
+    email: string;
+    sub: string;
+    issuer: string;
+    audience: string;
+    expiresInSeconds?: number;
+    issuedAtSeconds?: number;
+    kidOverride?: string;
+  }): Promise<string> {
+    const now = Math.floor(Date.now() / 1000);
+    const iat = options.issuedAtSeconds ?? now;
+    const exp = now + (options.expiresInSeconds ?? 600);
+    return new SignJWT({ email: options.email })
+      .setProtectedHeader({
+        alg: "RS256",
+        kid: options.kidOverride ?? kid,
+      })
+      .setIssuer(options.issuer)
+      .setAudience(options.audience)
+      .setSubject(options.sub)
+      .setIssuedAt(iat)
+      .setExpirationTime(exp)
+      .sign(privateKey);
+  }
+
+  return { jwk, signAccessJwt };
 }
 
 function crc32(bytes: Uint8Array): number {

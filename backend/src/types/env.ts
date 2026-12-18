@@ -1,10 +1,27 @@
 export type EnvironmentName = "development" | "staging" | "production";
 
-export type StaffRoleSlug = "admin" | "editor" | "enquiry_agent";
+export type CanonicalRoleSlug =
+  | "super_admin"
+  | "admin"
+  | "content_editor"
+  | "enquiry_manager"
+  | "viewer";
+
+export type StaffRoleSlug =
+  | CanonicalRoleSlug
+  | "editor"
+  | "enquiry_agent";
 
 export type AppBindings = {
   DB: D1Database;
   ENVIRONMENT?: string;
+  MEDIA_KEY_PREFIX?: string;
+  RATE_LIMITER?: DurableObjectNamespace;
+  RL_PUBLIC_ENQUIRY?: RateLimit;
+  RL_AUTH?: RateLimit;
+  RL_ANALYTICS?: RateLimit;
+  RL_ADMIN_WRITE?: RateLimit;
+  RL_MEDIA_UPLOAD?: RateLimit;
   AWS_ENDPOINT_URL_S3?: string;
   AWS_ACCESS_KEY_ID?: string;
   AWS_SECRET_ACCESS_KEY?: string;
@@ -23,6 +40,9 @@ export type AppBindings = {
   CF_ACCESS_AUD?: string;
   ADMIN_JWT_SECRET?: string;
   TURNSTILE_SECRET_KEY?: string;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_ALLOWED_HOSTNAMES?: string;
+  TURNSTILE_REQUIRED?: string;
 };
 
 export interface AuthStaff {
@@ -30,6 +50,7 @@ export interface AuthStaff {
   email: string;
   name: string;
   role: StaffRoleSlug;
+  canonicalRole: CanonicalRoleSlug;
   permissions: string[];
   authMethod: "cloudflare-access" | "bearer-token";
 }

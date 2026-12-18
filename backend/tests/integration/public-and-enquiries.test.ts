@@ -78,6 +78,7 @@ describe("public API and enquiries pipeline", () => {
       "international",
       "honeymoon",
       "group",
+      "family",
     ]);
 
     const destRes = await app.fetch(

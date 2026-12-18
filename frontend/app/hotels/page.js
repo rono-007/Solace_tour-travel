@@ -13,7 +13,7 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function HotelsPage() {
-  const { whatsappNumber } = await getPublicConfig();
+  const { whatsappNumber, turnstileSiteKey } = await getPublicConfig();
   return (
     <main className={styles.hotels}>
       <section className={styles.hero} aria-label="Hotel enquiries overview">
@@ -52,7 +52,10 @@ export default async function HotelsPage() {
       </section>
 
       <div className="wrap">
-        <StayAtelier number={whatsappNumber || ""} />
+        <StayAtelier
+          number={whatsappNumber || ""}
+          turnstileSiteKey={turnstileSiteKey || ""}
+        />
       </div>
     </main>
   );

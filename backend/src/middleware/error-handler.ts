@@ -1,7 +1,10 @@
 import type { ErrorHandler } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { ZodError } from "zod";
-import { StorageConfigurationError } from "../config/env";
+import {
+  SecurityConfigurationError,
+  StorageConfigurationError,
+} from "../config/env";
 import { MediaValidationError } from "../services/storage/validation";
 import type { AppEnv } from "../types/env";
 import { AppError, RateLimitError } from "../utils/errors";
@@ -29,6 +32,10 @@ export const errorHandler: ErrorHandler<AppEnv> = (err, c) => {
 
   if (err instanceof StorageConfigurationError) {
     return fail(c, 503, "STORAGE_UNAVAILABLE", err.message);
+  }
+
+  if (err instanceof SecurityConfigurationError) {
+    return fail(c, 503, "SECURITY_MISCONFIGURED", err.message);
   }
 
   if (err instanceof ZodError) {

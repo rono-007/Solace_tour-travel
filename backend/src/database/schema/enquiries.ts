@@ -29,6 +29,7 @@ export const enquiries = sqliteTable(
     assignedTo: text("assigned_to").references(() => users.id, {
       onDelete: "set null",
     }),
+    retentionExpiresAt: integer("retention_expires_at"),
     version: integer("version").notNull().default(1),
     createdAt: integer("created_at")
       .notNull()
@@ -46,6 +47,7 @@ export const enquiries = sqliteTable(
     ),
     index("idx_enquiries_assigned").on(table.assignedTo, table.status),
     index("idx_enquiries_service").on(table.service, table.createdAt),
+    index("idx_enquiries_retention").on(table.retentionExpiresAt),
   ],
 );
 
@@ -89,6 +91,7 @@ export const emailOutbox = sqliteTable(
     attemptCount: integer("attempt_count").notNull().default(0),
     maxAttempts: integer("max_attempts").notNull().default(5),
     nextAttemptAt: integer("next_attempt_at").notNull(),
+    processingStartedAt: integer("processing_started_at"),
     leaseUntil: integer("lease_until"),
     leaseToken: text("lease_token"),
     providerMessageId: text("provider_message_id"),
@@ -102,5 +105,33 @@ export const emailOutbox = sqliteTable(
   },
   (table) => [
     index("idx_email_outbox_due").on(table.state, table.nextAttemptAt),
+    index("idx_email_outbox_lease").on(table.state, table.leaseUntil),
+  ],
+);
+
+export const emailOutboxEvents = sqliteTable(
+  "email_outbox_events",
+  {
+    id: text("id").primaryKey(),
+    outboxId: text("outbox_id")
+      .notNull()
+      .references(() => emailOutbox.id, { onDelete: "cascade" }),
+    enquiryId: text("enquiry_id")
+      .notNull()
+      .references(() => enquiries.id, { onDelete: "cascade" }),
+    eventType: text("event_type").notNull(),
+    attemptNumber: integer("attempt_number").notNull().default(0),
+    errorCode: text("error_code"),
+    providerMessageId: text("provider_message_id"),
+    actorId: text("actor_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    requestId: text("request_id").notNull().default("system"),
+    createdAt: integer("created_at")
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [
+    index("idx_outbox_events_outbox").on(table.outboxId, table.createdAt),
   ],
 );

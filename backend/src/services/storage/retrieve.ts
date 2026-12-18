@@ -3,6 +3,8 @@ import type { AppBindings } from "../../types/env";
 import { createS3Client } from "./client";
 import type { RetrievedObject } from "./types";
 
+const STORAGE_OPERATION_TIMEOUT_MS = 10_000;
+
 function isNotFoundError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const err = error as { name?: string; $metadata?: { httpStatusCode?: number } };
@@ -24,6 +26,7 @@ export async function retrieveImageObject(
         Bucket: config.bucket,
         Key: objectKey,
       }),
+      { abortSignal: AbortSignal.timeout(STORAGE_OPERATION_TIMEOUT_MS) },
     );
     if (!response.Body) return null;
 
@@ -57,6 +60,7 @@ export async function objectExists(
         Bucket: config.bucket,
         Key: objectKey,
       }),
+      { abortSignal: AbortSignal.timeout(STORAGE_OPERATION_TIMEOUT_MS) },
     );
     return true;
   } catch (error) {

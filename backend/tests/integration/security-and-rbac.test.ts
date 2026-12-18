@@ -207,7 +207,9 @@ describe("security controls, RBAC, media lifecycle, and audit logs", () => {
       data: { id: string; objectKey: string; url: string; version: number };
     };
     expect(s3Objects.has(uploaded.data.objectKey)).toBe(true);
-    expect(uploaded.data.url).toBe(`/api/v1/media/${uploaded.data.id}`);
+    expect(uploaded.data.url).toBe(
+      `/api/v1/media/${uploaded.data.id}?v=${uploaded.data.version}`,
+    );
 
     // Draft image must not be publicly served
     const publicDraftRes = await app.fetch(

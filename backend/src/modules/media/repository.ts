@@ -91,3 +91,74 @@ export async function countMediaReferences(
     promotions: promoRefs.length,
   };
 }
+
+export async function updateMediaAssetOptimistic(
+  db: AppDatabase,
+  params: {
+    id: string;
+    expectedVersion: number;
+    objectKey: string;
+    url: string;
+    mimeType: string;
+    sizeBytes: number;
+    width: number;
+    height: number;
+    alt: string;
+    focalX: number;
+    focalY: number;
+    status: string;
+    now: number;
+  },
+) {
+  const updated = await db
+    .update(mediaAssets)
+    .set({
+      objectKey: params.objectKey,
+      url: params.url,
+      mimeType: params.mimeType,
+      sizeBytes: params.sizeBytes,
+      width: params.width,
+      height: params.height,
+      alt: params.alt,
+      focalX: params.focalX,
+      focalY: params.focalY,
+      status: params.status,
+      version: params.expectedVersion + 1,
+      updatedAt: params.now,
+    })
+    .where(
+      and(
+        eq(mediaAssets.id, params.id),
+        eq(mediaAssets.version, params.expectedVersion),
+        isNull(mediaAssets.deletedAt),
+      ),
+    )
+    .returning();
+
+  return updated[0] ?? null;
+}
+
+export async function softDeleteMediaAsset(
+  db: AppDatabase,
+  id: string,
+  expectedVersion: number,
+  now: number,
+) {
+  const rows = await db
+    .update(mediaAssets)
+    .set({
+      deletedAt: now,
+      status: "archived",
+      version: expectedVersion + 1,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(mediaAssets.id, id),
+        eq(mediaAssets.version, expectedVersion),
+        isNull(mediaAssets.deletedAt),
+      ),
+    )
+    .returning({ id: mediaAssets.id, version: mediaAssets.version });
+  return rows[0] ?? null;
+}

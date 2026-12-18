@@ -1,34 +1,18 @@
 import "server-only";
-import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { cache } from "react";
 
 const CLOUDFLARE_CONTEXT_SYMBOL = Symbol.for("__cloudflare-context__");
 const LOCAL_DEV_API_BASE = "http://127.0.0.1:8787";
 
-async function readCloudflareEnv() {
-  const fromGlobal = globalThis[CLOUDFLARE_CONTEXT_SYMBOL];
-  if (fromGlobal?.env) {
-    return fromGlobal.env;
-  }
-
-  // Never spin up Wrangler/Miniflare proxies inside `next build` or Node `next start`;
-  // OpenNext Workers populate `globalThis[CLOUDFLARE_CONTEXT_SYMBOL]` directly.
-  if (
-    process.env.NEXT_PHASE === "phase-production-build" ||
-    process.env.NODE_ENV === "production"
-  ) {
-    return {};
-  }
-
-  try {
-    const ctx = await getCloudflareContext({ async: true });
-    return ctx?.env || {};
-  } catch {
-    return {};
-  }
+function readCloudflareEnv() {
+  // OpenNext Workers and `initOpenNextCloudflareForDev()` populate this symbol synchronously.
+  // Never spawn `getCloudflareContext({ async: true })` / Wrangler Miniflare on demand inside `next dev`,
+  // which stalls cold requests (~3-30s) and triggers legacy transitive Wrangler warnings.
+  return globalThis[CLOUDFLARE_CONTEXT_SYMBOL]?.env || {};
 }
 
-export async function getBackendTransport() {
-  const cfEnv = await readCloudflareEnv();
+export const getBackendTransport = cache(async () => {
+  const cfEnv = readCloudflareEnv();
 
   if (cfEnv?.SOLACE_API && typeof cfEnv.SOLACE_API.fetch === "function") {
     return {
@@ -59,7 +43,7 @@ export async function getBackendTransport() {
     baseUrl: "",
     catalogueSource: cfEnv?.CATALOGUE_SOURCE || process.env.CATALOGUE_SOURCE,
   };
-}
+});
 
 export async function hasBackendConnection() {
   const transport = await getBackendTransport();
@@ -75,26 +59,34 @@ export async function backendFetch(path, options = {}) {
   const targetUrl = new URL("/api/v1" + path, transport.baseUrl);
   if (transport.mode === "service-binding" && transport.serviceBinding) {
     const { next: _next, ...init } = options;
-    const req = new Request(targetUrl.toString(), init);
+    const req = new Request(targetUrl.toString(), {
+      ...init,
+      signal: init.signal || AbortSignal.timeout(8000),
+    });
     return transport.serviceBinding.fetch(req);
   }
 
   return fetch(targetUrl, {
     ...options,
-    signal: AbortSignal.timeout(8000),
+    signal: options.signal || AbortSignal.timeout(8000),
   });
 }
 
 export async function apiRequest(path, options = {}) {
   const response = await backendFetch(path, options);
-  const body = await response.json();
+  let body = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
   if (!response.ok) {
     const error = new Error(
-      body.error?.message || "The service is temporarily unavailable.",
+      body?.error?.message || "The service is temporarily unavailable.",
     );
     error.status = response.status;
-    error.fields = body.error?.fields;
+    error.fields = body?.error?.fields;
     throw error;
   }
-  return body.data;
+  return body?.data;
 }

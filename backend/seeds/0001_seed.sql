@@ -1,11 +1,15 @@
 -- Solace Tours & Travels — Initial RBAC, Site Settings, and Catalogue Seed
 -- Idempotent seed script using INSERT OR IGNORE
 
--- 1. Roles
+-- 1. Roles (preserving legacy slugs alongside the 5 canonical roles without silent elevation)
 INSERT OR IGNORE INTO roles (id, slug, name, description) VALUES
-  ('11111111-1111-4111-8111-111111111101', 'admin', 'Administrator', 'Full platform access including user, role, settings, and deletion controls.'),
-  ('11111111-1111-4111-8111-111111111102', 'editor', 'Content Editor', 'Manage destinations, categories, tour packages, media assets, and promotions.'),
-  ('11111111-1111-4111-8111-111111111103', 'enquiry_agent', 'Enquiry Agent', 'Review, assign, annotate, and retry customer enquiries.');
+  ('11111111-1111-4111-8111-111111111100', 'super_admin', 'Super Administrator', 'Business owner with full security, role, user, and platform control.'),
+  ('11111111-1111-4111-8111-111111111101', 'admin', 'Administrator', 'Business operations and catalogue management; cannot modify Super Admin privileges.'),
+  ('11111111-1111-4111-8111-111111111102', 'editor', 'Content Editor', 'Legacy alias for content_editor permissions.'),
+  ('11111111-1111-4111-8111-111111111103', 'enquiry_agent', 'Enquiry Agent', 'Legacy alias for assignment-scoped enquiry_manager permissions.'),
+  ('11111111-1111-4111-8111-111111111104', 'content_editor', 'Content Editor', 'Manage permitted tours, destinations, promotions, and media without customer PII or user access.'),
+  ('11111111-1111-4111-8111-111111111105', 'enquiry_manager', 'Enquiry Manager', 'Access assigned enquiries, notes, and status updates.'),
+  ('11111111-1111-4111-8111-111111111106', 'viewer', 'Viewer', 'Read-only access to approved summary analytics.');
 
 -- 2. Permissions
 INSERT OR IGNORE INTO permissions (id, code, description) VALUES
@@ -19,18 +23,31 @@ INSERT OR IGNORE INTO permissions (id, code, description) VALUES
   ('22222222-2222-4222-8222-222222222208', 'media:delete', 'Delete unreferenced media assets'),
   ('22222222-2222-4222-8222-222222222209', 'promotions:read', 'View promotional special packages'),
   ('22222222-2222-4222-8222-222222222210', 'promotions:write', 'Create, update, and delete special packages'),
-  ('22222222-2222-4222-8222-222222222211', 'enquiries:read', 'View customer enquiries and outbox status'),
-  ('22222222-2222-4222-8222-222222222212', 'enquiries:write', 'Assign enquiries, add notes, and retry outbox jobs'),
+  ('22222222-2222-4222-8222-222222222211', 'enquiries:read', 'View assigned customer enquiries'),
+  ('22222222-2222-4222-8222-222222222212', 'enquiries:write', 'Update assigned enquiry status and notes'),
   ('22222222-2222-4222-8222-222222222213', 'users:read', 'View staff users and roles'),
-  ('22222222-2222-4222-8222-222222222214', 'users:write', 'Provision and manage staff users'),
-  ('22222222-2222-4222-8222-222222222215', 'analytics:read', 'View dashboard and analytics summaries'),
+  ('22222222-2222-4222-8222-222222222214', 'users:write', 'Provision and manage non-super-admin staff users'),
+  ('22222222-2222-4222-8222-222222222215', 'analytics:read', 'View approved dashboard and analytics summaries'),
   ('22222222-2222-4222-8222-222222222216', 'audit:read', 'View immutable staff activity audit logs'),
   ('22222222-2222-4222-8222-222222222217', 'settings:read', 'View site settings'),
-  ('22222222-2222-4222-8222-222222222218', 'settings:write', 'Update site settings');
+  ('22222222-2222-4222-8222-222222222218', 'settings:write', 'Update site settings'),
+  ('22222222-2222-4222-8222-222222222219', 'users:manage_admins', 'Create, edit, or deactivate Super Admin accounts'),
+  ('22222222-2222-4222-8222-222222222220', 'roles:read', 'View RBAC roles and permission definitions'),
+  ('22222222-2222-4222-8222-222222222221', 'security:write', 'Manage security configuration and revoke staff sessions'),
+  ('22222222-2222-4222-8222-222222222222', 'enquiries:read_all', 'View all enquiries regardless of staff assignment'),
+  ('22222222-2222-4222-8222-222222222223', 'enquiries:assign', 'Assign enquiries across staff accounts'),
+  ('22222222-2222-4222-8222-222222222224', 'enquiries:retry', 'Retry failed email outbox jobs and inspect delivery diagnostics'),
+  ('22222222-2222-4222-8222-222222222225', 'enquiries:export', 'Export enquiry records'),
+  ('22222222-2222-4222-8222-222222222226', 'tours:restore', 'Restore soft-deleted packages and destinations');
 
 -- 3. Role -> Permission Grants
 INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
-SELECT '11111111-1111-4111-8111-111111111101', id FROM permissions;
+SELECT '11111111-1111-4111-8111-111111111100', id FROM permissions;
+
+INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+SELECT '11111111-1111-4111-8111-111111111101', id
+FROM permissions
+WHERE code NOT IN ('users:manage_admins', 'security:write');
 
 INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES
   ('11111111-1111-4111-8111-111111111102', '22222222-2222-4222-8222-222222222201'),
@@ -43,18 +60,38 @@ INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES
   ('11111111-1111-4111-8111-111111111102', '22222222-2222-4222-8222-222222222209'),
   ('11111111-1111-4111-8111-111111111102', '22222222-2222-4222-8222-222222222210'),
   ('11111111-1111-4111-8111-111111111102', '22222222-2222-4222-8222-222222222215'),
+  ('11111111-1111-4111-8111-111111111102', '22222222-2222-4222-8222-222222222226'),
+  ('11111111-1111-4111-8111-111111111104', '22222222-2222-4222-8222-222222222201'),
+  ('11111111-1111-4111-8111-111111111104', '22222222-2222-4222-8222-222222222202'),
+  ('11111111-1111-4111-8111-111111111104', '22222222-2222-4222-8222-222222222203'),
+  ('11111111-1111-4111-8111-111111111104', '22222222-2222-4222-8222-222222222204'),
+  ('11111111-1111-4111-8111-111111111104', '22222222-2222-4222-8222-222222222205'),
+  ('11111111-1111-4111-8111-111111111104', '22222222-2222-4222-8222-222222222206'),
+  ('11111111-1111-4111-8111-111111111104', '22222222-2222-4222-8222-222222222207'),
+  ('11111111-1111-4111-8111-111111111104', '22222222-2222-4222-8222-222222222209'),
+  ('11111111-1111-4111-8111-111111111104', '22222222-2222-4222-8222-222222222210'),
+  ('11111111-1111-4111-8111-111111111104', '22222222-2222-4222-8222-222222222215'),
+  ('11111111-1111-4111-8111-111111111104', '22222222-2222-4222-8222-222222222226'),
   ('11111111-1111-4111-8111-111111111103', '22222222-2222-4222-8222-222222222201'),
   ('11111111-1111-4111-8111-111111111103', '22222222-2222-4222-8222-222222222204'),
   ('11111111-1111-4111-8111-111111111103', '22222222-2222-4222-8222-222222222211'),
   ('11111111-1111-4111-8111-111111111103', '22222222-2222-4222-8222-222222222212'),
-  ('11111111-1111-4111-8111-111111111103', '22222222-2222-4222-8222-222222222215');
+  ('11111111-1111-4111-8111-111111111103', '22222222-2222-4222-8222-222222222215'),
+  ('11111111-1111-4111-8111-111111111105', '22222222-2222-4222-8222-222222222201'),
+  ('11111111-1111-4111-8111-111111111105', '22222222-2222-4222-8222-222222222204'),
+  ('11111111-1111-4111-8111-111111111105', '22222222-2222-4222-8222-222222222211'),
+  ('11111111-1111-4111-8111-111111111105', '22222222-2222-4222-8222-222222222212'),
+  ('11111111-1111-4111-8111-111111111105', '22222222-2222-4222-8222-222222222215'),
+  ('11111111-1111-4111-8111-111111111106', '22222222-2222-4222-8222-222222222215'),
+  ('11111111-1111-4111-8111-111111111106', '22222222-2222-4222-8222-222222222204');
 
--- 4. Tour Categories (preserving existing frontend slugs & labels)
+-- 4. Tour Categories (preserving existing frontend slugs & labels + family)
 INSERT OR IGNORE INTO tour_categories (id, slug, label, caption, icon, sort_order, status) VALUES
   ('33333333-3333-4333-8333-333333333301', 'domestic', 'Domestic Tours', 'Closer to home', 'compass', 1, 'published'),
   ('33333333-3333-4333-8333-333333333302', 'international', 'International Tours', 'Across borders', 'globe', 2, 'published'),
   ('33333333-3333-4333-8333-333333333303', 'honeymoon', 'Honeymoon Packages', 'Time for two', 'heart', 3, 'published'),
-  ('33333333-3333-4333-8333-333333333304', 'group', 'Group Tours', 'Better together', 'users', 4, 'published');
+  ('33333333-3333-4333-8333-333333333304', 'group', 'Group Tours', 'Better together', 'users', 4, 'published'),
+  ('33333333-3333-4333-8333-333333333306', 'family', 'Family Tours', 'Comfortable multi-generation pacing', 'users', 5, 'published');
 
 -- 5. Bundled Media Asset Placeholders (pointing to frontend bundled WebP assets until S3 replacements are uploaded)
 INSERT OR IGNORE INTO media_assets (id, object_key, url, alt, mime_type, size_bytes, width, height, focal_x, focal_y, status) VALUES
@@ -168,6 +205,7 @@ INSERT OR IGNORE INTO package_categories (package_id, category_id) VALUES
   ('66666666-6666-4666-8666-666666666601', '33333333-3333-4333-8333-333333333302'),
   ('66666666-6666-4666-8666-666666666601', '33333333-3333-4333-8333-333333333303'),
   ('66666666-6666-4666-8666-666666666601', '33333333-3333-4333-8333-333333333304'),
+  ('66666666-6666-4666-8666-666666666601', '33333333-3333-4333-8333-333333333306'),
   ('66666666-6666-4666-8666-666666666602', '33333333-3333-4333-8333-333333333301'),
   ('66666666-6666-4666-8666-666666666602', '33333333-3333-4333-8333-333333333304'),
   ('66666666-6666-4666-8666-666666666603', '33333333-3333-4333-8333-333333333302'),

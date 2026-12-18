@@ -233,8 +233,30 @@
 }
 
 .noteRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
   padding: 18px 0;
   border-bottom: 1px solid #d7dcd3;
+}
+
+.noteIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1px solid rgba(156, 105, 28, 0.24);
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #173d32;
+  margin-top: 2px;
+}
+
+.noteIcon svg {
+  width: 19px;
+  height: 19px;
+  display: block;
 }
 
 .noteRow h3 {

@@ -20,6 +20,7 @@ export const analyticsEvents = sqliteTable(
   (table) => [
     index("idx_analytics_type_time").on(table.eventType, table.createdAt),
     index("idx_analytics_package").on(table.packageSlug, table.createdAt),
+    index("idx_analytics_created_at").on(table.createdAt),
   ],
 );
 
@@ -31,9 +32,11 @@ export const auditLogs = sqliteTable(
       onDelete: "set null",
     }),
     actorEmail: text("actor_email").notNull().default("system"),
+    actorRole: text("actor_role").notNull().default("system"),
     action: text("action").notNull(),
     resourceType: text("resource_type").notNull(),
     resourceId: text("resource_id").notNull(),
+    result: text("result").notNull().default("success"),
     changesJson: text("changes_json").notNull().default("{}"),
     requestId: text("request_id").notNull(),
     ipHash: text("ip_hash").notNull().default(""),
@@ -44,8 +47,16 @@ export const auditLogs = sqliteTable(
   (table) => [
     index("idx_audit_resource").on(table.resourceType, table.resourceId),
     index("idx_audit_actor_time").on(table.actorId, table.createdAt),
+    index("idx_audit_action_time").on(table.action, table.createdAt),
+    index("idx_audit_result_time").on(table.result, table.createdAt),
   ],
 );
+
+export const rateLimitBuckets = sqliteTable("rate_limit_buckets", {
+  bucketKey: text("bucket_key").primaryKey(),
+  count: integer("count").notNull().default(0),
+  resetAt: integer("reset_at").notNull(),
+});
 
 export const siteSettings = sqliteTable("site_settings", {
   key: text("key").primaryKey(),

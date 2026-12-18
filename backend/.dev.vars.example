@@ -9,6 +9,7 @@ AWS_ACCESS_KEY_ID="nak_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 AWS_SECRET_ACCESS_KEY="nsk_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 AWS_REGION="ap-southeast-1"
 S3_BUCKET="uploads"
+MEDIA_KEY_PREFIX="dev"
 
 # Optional PostgreSQL credentials (kept unused unless PG integration is requested)
 DATABASE_URL="postgresql://user:password@ep-example.aws.neon.tech/neondb?sslmode=require"
@@ -22,10 +23,15 @@ EMAIL_TO="operations@yourdomain.com"
 ALLOWED_ORIGINS="http://localhost:3000,http://127.0.0.1:3000"
 SITE_URL="http://localhost:3000"
 
-# Staff Authentication (Cloudflare Access in prod/staging; HMAC session secret for local/API tests)
+# Staff Authentication
+# Staging & Production MUST configure Cloudflare Zero Trust Access:
 CF_ACCESS_TEAM_DOMAIN=""
 CF_ACCESS_AUD=""
+# Development-only HMAC session secret (>=32 chars); rejected outside development:
 ADMIN_JWT_SECRET="replace-with-a-random-64-char-local-development-secret"
 
-# Optional Cloudflare Turnstile
+# Cloudflare Turnstile (recommended in staging/production)
 TURNSTILE_SECRET_KEY=""
+TURNSTILE_SITE_KEY=""
+TURNSTILE_ALLOWED_HOSTNAMES="localhost,127.0.0.1"
+TURNSTILE_REQUIRED="false"

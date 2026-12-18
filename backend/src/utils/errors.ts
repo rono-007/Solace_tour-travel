@@ -69,3 +69,13 @@ export class ServiceUnavailableError extends AppError {
     super(503, "SERVICE_UNAVAILABLE", message);
   }
 }
+
+export class PayloadTooLargeError extends AppError {
+  constructor(maxBytes: number) {
+    super(
+      413,
+      "PAYLOAD_TOO_LARGE",
+      `Request body exceeds the maximum allowed size of ${maxBytes} bytes.`,
+    );
+  }
+}

@@ -1,4 +1,16 @@
-import { and, asc, desc, eq, gte, inArray, isNull, like, lte, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import type { AppDatabase } from "../../database/client";
 import {
   destinations,
@@ -8,62 +20,11 @@ import {
   tourPackages,
 } from "../../database/schema";
 import { parseJsonSafe } from "../../utils/slug";
+import { formatCoverImage, parseTravellerRules } from "./mapper";
+import type { CoverImageDto, GalleryEntry, ItineraryEntry } from "./types";
 
-export interface CoverImageDto {
-  url: string;
-  alt: string;
-  width?: number;
-  height?: number;
-  focalX?: number;
-  focalY?: number;
-}
-
-export interface ItineraryEntry {
-  day: number;
-  title: string;
-  description: string;
-}
-
-export interface TravellerRules {
-  adultsMin: number;
-  childrenAllowed: boolean;
-  infantsAllowed: boolean;
-  childMaxAge?: number;
-  infantMaxAge?: number;
-}
-
-export interface GalleryEntry {
-  mediaId: string;
-  alt: string;
-  focalX: number;
-  focalY: number;
-}
-
-function formatCoverImage(
-  media: {
-    url: string;
-    alt: string;
-    width: number;
-    height: number;
-    focalX: number;
-    focalY: number;
-    status?: string;
-    deletedAt?: number | null;
-  } | null | undefined,
-  requirePublished = true,
-): CoverImageDto | null {
-  if (!media) return null;
-  if (requirePublished && (media.status !== "published" || media.deletedAt)) {
-    return null;
-  }
-  return {
-    url: media.url,
-    alt: media.alt,
-    width: media.width,
-    height: media.height,
-    focalX: media.focalX,
-    focalY: media.focalY,
-  };
+function escapeSqlLikePattern(raw: string): string {
+  return `%${raw.trim().replace(/[\\%_]/g, "\\$&")}%`;
 }
 
 export async function listPublishedCategories(db: AppDatabase) {
@@ -198,7 +159,6 @@ export async function listPublishedPlansForDestination(
   const destEntry = destRows[0];
   if (!destEntry) return null;
 
-  // Validate that this category actually has at least one published plan for this destination
   const allCategoryPlans = await db
     .select({
       pkg: tourPackages,
@@ -223,7 +183,6 @@ export async function listPublishedPlansForDestination(
     ? allCategoryPlans.filter((row) => row.pkg.days === durationFilter)
     : allCategoryPlans;
 
-  // Fetch canonical (primary) category slug per package
   const pkgIds = filtered.map((r) => r.pkg.id);
   const categoryMap = new Map<string, string[]>();
   if (pkgIds.length > 0) {
@@ -261,6 +220,9 @@ export async function listPublishedPlansForDestination(
       title: pkg.title,
       days: pkg.days,
       nights: pkg.nights,
+      minTravellers: pkg.minTravellers,
+      maxTravellers: pkg.maxTravellers,
+      minDepartureTravellers: pkg.minDepartureTravellers,
       summary: pkg.summary,
       classification: pkg.classification,
       format: pkg.format,
@@ -391,7 +353,6 @@ export async function findPublishedPlanDetail(
   const types = catRows.map((c) => c.slug);
   const primaryType = types[0] || categorySlug;
 
-  // Strictly NO internal UUIDs in public response!
   return {
     slug: pkg.slug,
     destination: dest.slug,
@@ -408,11 +369,7 @@ export async function findPublishedPlanDetail(
     minTravellers: pkg.minTravellers,
     maxTravellers: pkg.maxTravellers,
     minDepartureTravellers: pkg.minDepartureTravellers,
-    travellerRules: parseJsonSafe<TravellerRules>(pkg.travellerRulesJson, {
-      adultsMin: 1,
-      childrenAllowed: true,
-      infantsAllowed: true,
-    }),
+    travellerRules: parseTravellerRules(pkg.travellerRulesJson),
     summary: pkg.summary,
     description: pkg.description,
     coverImage:
@@ -455,12 +412,12 @@ export async function searchPublishedPackages(
   ];
 
   if (filters.q) {
-    const pattern = `%${filters.q.trim()}%`;
+    const pattern = escapeSqlLikePattern(filters.q);
     conditions.push(
       or(
-        like(tourPackages.title, pattern),
-        like(tourPackages.summary, pattern),
-        like(destinations.name, pattern),
+        sql`${tourPackages.title} LIKE ${pattern} ESCAPE '\\'`,
+        sql`${tourPackages.summary} LIKE ${pattern} ESCAPE '\\'`,
+        sql`${destinations.name} LIKE ${pattern} ESCAPE '\\'`,
       )!,
     );
   }
@@ -483,7 +440,6 @@ export async function searchPublishedPackages(
     conditions.push(eq(tourPackages.isFeatured, filters.featured ? 1 : 0));
   }
 
-  let pkgIdsFilter: string[] | null = null;
   if (filters.type) {
     const cat = await findPublishedCategoryBySlug(db, filters.type);
     if (!cat) return { items: [], total: 0 };
@@ -491,7 +447,7 @@ export async function searchPublishedPackages(
       .select({ packageId: packageCategories.packageId })
       .from(packageCategories)
       .where(eq(packageCategories.categoryId, cat.id));
-    pkgIdsFilter = matched.map((m) => m.packageId);
+    const pkgIdsFilter = matched.map((m) => m.packageId);
     if (pkgIdsFilter.length === 0) return { items: [], total: 0 };
     conditions.push(inArray(tourPackages.id, pkgIdsFilter));
   }
@@ -514,7 +470,11 @@ export async function searchPublishedPackages(
       .innerJoin(destinations, eq(tourPackages.destinationId, destinations.id))
       .leftJoin(mediaAssets, eq(tourPackages.coverImageId, mediaAssets.id))
       .where(whereClause)
-      .orderBy(desc(tourPackages.isFeatured), asc(tourPackages.days), asc(tourPackages.slug))
+      .orderBy(
+        desc(tourPackages.isFeatured),
+        asc(tourPackages.days),
+        asc(tourPackages.slug),
+      )
       .limit(filters.limit)
       .offset(filters.offset),
   ]);
@@ -562,6 +522,9 @@ export async function searchPublishedPackages(
       format: pkg.format,
       days: pkg.days,
       nights: pkg.nights,
+      minTravellers: pkg.minTravellers,
+      maxTravellers: pkg.maxTravellers,
+      minDepartureTravellers: pkg.minDepartureTravellers,
       summary: pkg.summary,
       themeKey: pkg.themeKey,
       sample: pkg.isSample === 1,
@@ -589,6 +552,7 @@ export async function findPublishedPackageForEnquiry(
       nights: tourPackages.nights,
       minTravellers: tourPackages.minTravellers,
       maxTravellers: tourPackages.maxTravellers,
+      minDepartureTravellers: tourPackages.minDepartureTravellers,
       travellerRulesJson: tourPackages.travellerRulesJson,
     })
     .from(tourPackages)
@@ -617,4 +581,307 @@ export async function findPublishedPackageForEnquiry(
     .limit(1);
 
   return rows[0] ?? null;
+}
+
+export async function listAdminPackages(
+  db: AppDatabase,
+  options: {
+    status?: string;
+    includeDeleted: boolean;
+    limit: number;
+    offset: number;
+  },
+) {
+  const conditions: SQL[] = [];
+  if (!options.includeDeleted) {
+    conditions.push(isNull(tourPackages.deletedAt));
+  }
+  if (options.status) {
+    conditions.push(eq(tourPackages.status, options.status));
+  }
+
+  const rows = await db
+    .select()
+    .from(tourPackages)
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(tourPackages.updatedAt))
+    .limit(options.limit)
+    .offset(options.offset);
+
+  const ids = rows.map((r) => r.id);
+  const links =
+    ids.length > 0
+      ? await db
+          .select()
+          .from(packageCategories)
+          .where(inArray(packageCategories.packageId, ids))
+      : [];
+
+  return { rows, links };
+}
+
+export async function findAdminPackageById(
+  db: AppDatabase,
+  id: string,
+  includeDeleted = false,
+) {
+  const conditions: SQL[] = [eq(tourPackages.id, id)];
+  if (!includeDeleted) conditions.push(isNull(tourPackages.deletedAt));
+  const rows = await db
+    .select()
+    .from(tourPackages)
+    .where(and(...conditions))
+    .limit(1);
+  if (!rows[0]) return null;
+
+  const links = await db
+    .select({ categoryId: packageCategories.categoryId })
+    .from(packageCategories)
+    .where(eq(packageCategories.packageId, id));
+
+  return { pkg: rows[0], categoryIds: links.map((l) => l.categoryId) };
+}
+
+export async function findPackageBySlugAnyStatus(db: AppDatabase, slug: string) {
+  const rows = await db
+    .select({ id: tourPackages.id, deletedAt: tourPackages.deletedAt })
+    .from(tourPackages)
+    .where(eq(tourPackages.slug, slug))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function insertPackageAtomic(
+  d1: D1Database,
+  pkg: {
+    id: string;
+    destinationId: string;
+    slug: string;
+    title: string;
+    classification: string;
+    format: string;
+    summary: string;
+    description: string;
+    days: number;
+    nights: number;
+    minTravellers: number;
+    maxTravellers: number;
+    minDepartureTravellers: number;
+    travellerRulesJson: string;
+    itineraryJson: string;
+    inclusionsJson: string;
+    exclusionsJson: string;
+    galleryJson: string;
+    additionalInfoJson: string;
+    coverImageId: string | null;
+    themeKey: string;
+    isSample: number;
+    isFeatured: number;
+    status: string;
+    publishedAt: number | null;
+    now: number;
+  },
+  categoryIds: string[],
+): Promise<typeof tourPackages.$inferSelect> {
+  const insertPkgStmt = d1
+    .prepare(
+      `INSERT INTO tour_packages (
+        id, destination_id, slug, title, classification, format, summary, description,
+        days, nights, min_travellers, max_travellers, min_departure_travellers,
+        traveller_rules_json, itinerary_json, inclusions_json, exclusions_json,
+        gallery_json, additional_info_json, cover_image_id, theme_key,
+        is_sample, is_featured, status, published_at, version, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      RETURNING *`,
+    )
+    .bind(
+      pkg.id,
+      pkg.destinationId,
+      pkg.slug,
+      pkg.title,
+      pkg.classification,
+      pkg.format,
+      pkg.summary,
+      pkg.description,
+      pkg.days,
+      pkg.nights,
+      pkg.minTravellers,
+      pkg.maxTravellers,
+      pkg.minDepartureTravellers,
+      pkg.travellerRulesJson,
+      pkg.itineraryJson,
+      pkg.inclusionsJson,
+      pkg.exclusionsJson,
+      pkg.galleryJson,
+      pkg.additionalInfoJson,
+      pkg.coverImageId,
+      pkg.themeKey,
+      pkg.isSample,
+      pkg.isFeatured,
+      pkg.status,
+      pkg.publishedAt,
+      pkg.now,
+      pkg.now,
+    );
+
+  const catStatements = categoryIds.map((catId) =>
+    d1
+      .prepare(
+        `INSERT INTO package_categories (package_id, category_id) VALUES (?, ?)`,
+      )
+      .bind(pkg.id, catId),
+  );
+
+  const results = await d1.batch([insertPkgStmt, ...catStatements]);
+  const row = results[0]?.results?.[0] as
+    | Record<string, unknown>
+    | undefined;
+
+  if (!row) {
+    throw new Error("Atomic package creation returned no record.");
+  }
+
+  return mapSnakePackageRow(row);
+}
+
+export async function updatePackageAtomic(
+  d1: D1Database,
+  params: {
+    id: string;
+    expectedVersion: number;
+    destinationId: string;
+    slug: string;
+    title: string;
+    classification: string;
+    format: string;
+    summary: string;
+    description: string;
+    days: number;
+    nights: number;
+    minTravellers: number;
+    maxTravellers: number;
+    minDepartureTravellers: number;
+    travellerRulesJson: string;
+    itineraryJson: string;
+    inclusionsJson: string;
+    exclusionsJson: string;
+    galleryJson: string;
+    additionalInfoJson: string;
+    coverImageId: string | null;
+    themeKey: string;
+    isSample: number;
+    isFeatured: number;
+    status: string;
+    publishedAt: number | null;
+    now: number;
+  },
+  replaceCategoryIds: string[] | null,
+): Promise<typeof tourPackages.$inferSelect | null> {
+  const nextVersion = params.expectedVersion + 1;
+  const updatePkgStmt = d1
+    .prepare(
+      `UPDATE tour_packages
+       SET destination_id = ?, slug = ?, title = ?, classification = ?, format = ?,
+           summary = ?, description = ?, days = ?, nights = ?, min_travellers = ?,
+           max_travellers = ?, min_departure_travellers = ?, traveller_rules_json = ?,
+           itinerary_json = ?, inclusions_json = ?, exclusions_json = ?,
+           gallery_json = ?, additional_info_json = ?, cover_image_id = ?,
+           theme_key = ?, is_sample = ?, is_featured = ?, status = ?,
+           published_at = ?, version = version + 1, updated_at = ?
+       WHERE id = ? AND version = ? AND deleted_at IS NULL
+       RETURNING *`,
+    )
+    .bind(
+      params.destinationId,
+      params.slug,
+      params.title,
+      params.classification,
+      params.format,
+      params.summary,
+      params.description,
+      params.days,
+      params.nights,
+      params.minTravellers,
+      params.maxTravellers,
+      params.minDepartureTravellers,
+      params.travellerRulesJson,
+      params.itineraryJson,
+      params.inclusionsJson,
+      params.exclusionsJson,
+      params.galleryJson,
+      params.additionalInfoJson,
+      params.coverImageId,
+      params.themeKey,
+      params.isSample,
+      params.isFeatured,
+      params.status,
+      params.publishedAt,
+      params.now,
+      params.id,
+      params.expectedVersion,
+    );
+
+  if (replaceCategoryIds === null) {
+    const res = await d1.batch([updatePkgStmt]);
+    const row = res[0]?.results?.[0] as Record<string, unknown> | undefined;
+    return row ? mapSnakePackageRow(row) : null;
+  }
+
+  const deleteCatsStmt = d1
+    .prepare(
+      `DELETE FROM package_categories
+       WHERE package_id = ?
+         AND EXISTS (SELECT 1 FROM tour_packages WHERE id = ? AND version = ?)`,
+    )
+    .bind(params.id, params.id, nextVersion);
+
+  const insertCatStmts = replaceCategoryIds.map((catId) =>
+    d1
+      .prepare(
+        `INSERT INTO package_categories (package_id, category_id)
+         SELECT ?, ?
+         WHERE EXISTS (SELECT 1 FROM tour_packages WHERE id = ? AND version = ?)`,
+      )
+      .bind(params.id, catId, params.id, nextVersion),
+  );
+
+  const res = await d1.batch([updatePkgStmt, deleteCatsStmt, ...insertCatStmts]);
+  const row = res[0]?.results?.[0] as Record<string, unknown> | undefined;
+  return row ? mapSnakePackageRow(row) : null;
+}
+
+function mapSnakePackageRow(
+  r: Record<string, unknown>,
+): typeof tourPackages.$inferSelect {
+  return {
+    id: r.id as string,
+    destinationId: r.destination_id as string,
+    slug: r.slug as string,
+    title: r.title as string,
+    classification: r.classification as string,
+    format: r.format as string,
+    summary: r.summary as string,
+    description: r.description as string,
+    days: r.days as number,
+    nights: r.nights as number,
+    minTravellers: r.min_travellers as number,
+    maxTravellers: r.max_travellers as number,
+    minDepartureTravellers: r.min_departure_travellers as number,
+    travellerRulesJson: r.traveller_rules_json as string,
+    itineraryJson: r.itinerary_json as string,
+    inclusionsJson: r.inclusions_json as string,
+    exclusionsJson: r.exclusions_json as string,
+    galleryJson: r.gallery_json as string,
+    additionalInfoJson: r.additional_info_json as string,
+    coverImageId: (r.cover_image_id as string | null) ?? null,
+    themeKey: r.theme_key as string,
+    isSample: r.is_sample as number,
+    isFeatured: r.is_featured as number,
+    status: r.status as string,
+    publishedAt: (r.published_at as number | null) ?? null,
+    version: r.version as number,
+    createdAt: r.created_at as number,
+    updatedAt: r.updated_at as number,
+    deletedAt: (r.deleted_at as number | null) ?? null,
+  };
 }

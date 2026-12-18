@@ -4,11 +4,20 @@ import Image from "next/image";
 import Link from "next/link";
 import Media from "../../components/media";
 import Icon from "../../components/icon";
+import SolaceEmblem from "../../components/solace-emblem";
+import PhilosophyEmblem from "../../components/philosophy-emblem";
 import BookingLink from "../../components/booking-link";
 import SolaceCalendar from "../../components/solace-calendar";
+import { trackAnalyticsEvent } from "../../lib/analytics.client";
 import { useEffect, useRef, useState } from "react";
 
-const journeyPhotos = { domestic: "place-1", international: "place-2", honeymoon: "place-3", group: "place-0" };
+const journeyPhotos = {
+  domestic: "place-1",
+  international: "place-2",
+  honeymoon: "place-3",
+  group: "place-0",
+  family: "coastal-walk",
+};
 
 function Scene({ photo, sizes }) {
   return <Image className="scene" src={`/assets/${photo}.webp`} fill sizes={sizes} alt="" />;
@@ -17,16 +26,19 @@ function Scene({ photo, sizes }) {
 const planningSteps = [
   [
     "01",
+    "Initial brief",
     "Share your dates & pace",
     "Tell us where you’d like to go, who’s travelling, and how unhurried or active you want each day to feel.",
   ],
   [
     "02",
+    "Tailored draft",
     "Receive a tailored route",
     "Our planners shape a day-by-day itinerary with handpicked stays, transfers, and flight options.",
   ],
   [
     "03",
+    "Dedicated care",
     "Travel with dedicated support",
     "Confirm only what fits. From pre-departure checks to on-trip assistance, we stay one message away.",
   ],
@@ -34,22 +46,22 @@ const planningSteps = [
 
 const philosophyPoints = [
   [
-    "leaf",
+    "pacing",
     "Unhurried pacing",
     "Breathing room built into every day so you actually experience where you are.",
   ],
   [
-    "shield-check",
+    "quotes",
     "Transparent quotes",
     "Clear inclusions, exclusions, and timelines shared upfront before you confirm.",
   ],
   [
-    "sparkles",
+    "stays",
     "Handpicked stays",
     "Quiet retreats, mountain lodges, and boutique hotels vetted for comfort.",
   ],
   [
-    "headphones",
+    "planner",
     "Direct planner access",
     "Speak with a real travel specialist on WhatsApp—never a ticket queue.",
   ],
@@ -122,6 +134,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
   const [filter, setFilter] = useState(null);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [activeStep, setActiveStep] = useState(0);
 
   const main = useRef(null);
   const destBox = useRef(null);
@@ -262,6 +275,18 @@ export default function TravelSite({ agencyNumber, places, types }) {
             setStepperOpen(false);
             setDestOpen(false);
             setActiveCal(null);
+            trackAnalyticsEvent({
+              eventType: "search_filter",
+              path: "/",
+              destinationSlug:
+                places.find((p) => p.name === destination)?.slug || undefined,
+              metadata: {
+                adults,
+                children,
+                infants,
+                hasDates: Boolean(fromDate || toDate),
+              },
+            });
             showPackages(destination);
           }}
         >
@@ -586,11 +611,11 @@ export default function TravelSite({ agencyNumber, places, types }) {
                 </p>
                 <h2>Choose Your Perfect Journey</h2>
               </div>
-              <p className="journeys-note">Four ways to travel well.</p>
+              <p className="journeys-note">Thoughtful ways to travel well.</p>
             </div>
             <div className="journeyGrid">
               {types.map(
-                ({ label: title, slug, caption, icon = "compass" }, index) => (
+                ({ label: title, slug, caption }, index) => (
                   <Link
                     key={title}
                     className="journey-card"
@@ -598,12 +623,14 @@ export default function TravelSite({ agencyNumber, places, types }) {
                     style={{ "--reveal-delay": `${index * 45}ms` }}
                     href={`/tours/${slug}`}
                   >
-                    <Scene photo={journeyPhotos[slug] || "alpine-lake"} sizes="(max-width: 1050px) 44vw, 295px" />
+                    <Scene
+                      photo={journeyPhotos[slug] || "alpine-lake"}
+                      sizes="(max-width: 1050px) 92vw, 600px"
+                    />
                     <div className="journey-top">
                       <span className="journey-icon">
-                        <Icon name={icon} />
+                        <SolaceEmblem variant={slug} />
                       </span>
-
                     </div>
                     <div className="journey-body">
                       <strong>{title}</strong>
@@ -633,7 +660,10 @@ export default function TravelSite({ agencyNumber, places, types }) {
             >
               <Scene photo="flight" sizes="(max-width: 900px) 88vw, 605px" />
               <div className="spotlight-meta">
-                <span>Flights</span>
+                <span className="spotlight-badge">
+                  <SolaceEmblem variant="flights" tone="dark" />
+                  <span>Flights</span>
+                </span>
                 <Icon name="arrow-up-right" />
               </div>
               <h3>Flexible Flight Routes</h3>
@@ -652,7 +682,10 @@ export default function TravelSite({ agencyNumber, places, types }) {
             >
               <Scene photo="stay" sizes="(max-width: 900px) 88vw, 605px" />
               <div className="spotlight-meta">
-                <span>Stays</span>
+                <span className="spotlight-badge">
+                  <SolaceEmblem variant="stays" tone="dark" />
+                  <span>Stays</span>
+                </span>
                 <Icon name="arrow-up-right" />
               </div>
               <h3>Handpicked Stays</h3>
@@ -665,28 +698,57 @@ export default function TravelSite({ agencyNumber, places, types }) {
           </div>
         </section>
 
-        <section className="process-section wrap" aria-label="How Solace plans">
-          <div className="section-head" data-reveal>
-            <p className="eyebrow">
-              <em />
-              How it works
-            </p>
-            <h2>From first thought to boarding pass</h2>
+        <section className="process-section" aria-label="How Solace plans">
+          <div className="wrap">
+            <div className="process-head" data-reveal>
+              <div>
+                <p className="eyebrow">
+                  <em />
+                  How it works
+                </p>
+                <h2>From first thought to boarding pass</h2>
+              </div>
+              <p className="process-note">Three calm steps, zero noise.</p>
+            </div>
+            <ol className="process-rail">
+              {planningSteps.map(([step, tag, title, copy], index) => {
+                const isActive = activeStep === index;
+                return (
+                  <li
+                    key={step}
+                    className={
+                      isActive ? "process-stop is-active" : "process-stop"
+                    }
+                    data-reveal
+                    style={{ "--reveal-delay": `${index * 65}ms` }}
+                  >
+                    <button
+                      type="button"
+                      className="process-stop-btn"
+                      onClick={() => setActiveStep(index)}
+                      onMouseEnter={() => setActiveStep(index)}
+                      aria-current={isActive ? "step" : undefined}
+                    >
+                      <span className="process-marker-row">
+                        <span className="process-marker">
+                          <span>{step}</span>
+                        </span>
+                      </span>
+                      <span className="process-stop-meta">
+                        <SolaceEmblem
+                          variant={["brief", "route", "planner"][index]}
+                          tone="dark"
+                        />
+                        <span>{tag}</span>
+                      </span>
+                      <h3>{title}</h3>
+                      <p>{copy}</p>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
           </div>
-          <ol className="process-grid">
-            {planningSteps.map(([step, title, copy], index) => (
-              <li
-                key={step}
-                className="process-card"
-                data-reveal
-                style={{ "--reveal-delay": `${index * 60}ms` }}
-              >
-                <span className="process-num"><Icon name={["calendar-days", "compass", "headphones"][index]} /></span>
-                <h3>{title}</h3>
-                <p>{copy}</p>
-              </li>
-            ))}
-          </ol>
         </section>
 
         <section className="philosophy-section wrap" aria-label="Why Solace">
@@ -694,16 +756,14 @@ export default function TravelSite({ agencyNumber, places, types }) {
             <div className="philosophy-media" data-reveal>
               <div className="philosophy-photo">
                 <Media
-                  image={
-                    {
-                      url: "/assets/coastal-walk.webp",
-                      alt: "Travellers walking a coastal trail",
-                    }
-                  }
+                  image={{
+                    url: "/assets/coastal-walk.webp",
+                    alt: "Travellers walking a coastal trail",
+                  }}
                   sizes="(max-width: 900px) 92vw, 520px"
                 />
+                <p className="philosophy-note">Unhurried by design.</p>
               </div>
-              <p className="philosophy-note">Unhurried by design.</p>
             </div>
 
             <div className="philosophy-content" data-reveal>
@@ -718,15 +778,11 @@ export default function TravelSite({ agencyNumber, places, types }) {
                 scenes.
               </p>
               <div className="philosophy-list">
-                {philosophyPoints.map(([icon, title, desc]) => (
+                {philosophyPoints.map(([variant, title, desc]) => (
                   <div key={title} className="philosophy-item">
-                    <span className="philosophy-icon">
-                      <Icon name={icon} />
-                    </span>
-                    <div>
-                      <h3>{title}</h3>
-                      <p>{desc}</p>
-                    </div>
+                    <PhilosophyEmblem variant={variant} />
+                    <h3>{title}</h3>
+                    <p>{desc}</p>
                   </div>
                 ))}
               </div>

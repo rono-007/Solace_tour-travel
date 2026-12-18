@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import EnquiryForm from "../../features/enquiries/enquiry-form";
+import SolaceEmblem from "../../components/solace-emblem";
 import styles from "./flights.module.css";
 
 const CABINS = [
@@ -50,20 +51,23 @@ const CABINS = [
 
 const NOTES = [
   [
+    "route",
     "Sensible layovers",
     "We filter out tight terminal sprints and awkward 2 a.m. transits in favour of human-paced schedules.",
   ],
   [
+    "quotes",
     "Upfront fare rules",
     "Change fees, cancellation terms and baggage weights are laid out plainly before you confirm.",
   ],
   [
+    "stays",
     "Timed to your stay",
     "Arrivals and departures are matched to resort transfers, mountain roads and hotel check-in windows.",
   ],
 ];
 
-export default function FlightDesk({ number }) {
+export default function FlightDesk({ number, turnstileSiteKey = "" }) {
   const [selectedCabin, setSelectedCabin] = useState("Economy");
   const activeCabin =
     CABINS.find((item) => item.id === selectedCabin) || CABINS[0];
@@ -117,10 +121,15 @@ export default function FlightDesk({ number }) {
         <section className={styles.notesSection} aria-label="Our approach">
           <div className={styles.sectionLabel}>Why enquire with Solace</div>
           <ul className={styles.notesList}>
-            {NOTES.map(([title, copy]) => (
+            {NOTES.map(([variant, title, copy]) => (
               <li key={title} className={styles.noteRow}>
-                <h3>{title}</h3>
-                <p>{copy}</p>
+                <span className={styles.noteIcon} aria-hidden="true">
+                  <SolaceEmblem variant={variant} />
+                </span>
+                <div>
+                  <h3>{title}</h3>
+                  <p>{copy}</p>
+                </div>
               </li>
             ))}
           </ul>
@@ -137,6 +146,7 @@ export default function FlightDesk({ number }) {
             service="flight"
             initial={{ cabin: selectedCabin }}
             number={number}
+            turnstileSiteKey={turnstileSiteKey}
           />
           <div className={styles.boardingFoot}>
             <span>Pairing this flight with a stay?</span>

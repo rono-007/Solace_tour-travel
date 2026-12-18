@@ -39,3 +39,27 @@ export const mediaAssets = sqliteTable(
     index("idx_media_uploader").on(table.uploadedBy),
   ],
 );
+
+export const mediaCleanupJobs = sqliteTable(
+  "media_cleanup_jobs",
+  {
+    id: text("id").primaryKey(),
+    objectKey: text("object_key").notNull(),
+    mediaId: text("media_id"),
+    reason: text("reason").notNull().default("replacement"),
+    state: text("state").notNull().default("pending"),
+    attemptCount: integer("attempt_count").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(5),
+    nextAttemptAt: integer("next_attempt_at").notNull(),
+    lastError: text("last_error"),
+    createdAt: integer("created_at")
+      .notNull()
+      .default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at")
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [
+    index("idx_media_cleanup_due").on(table.state, table.nextAttemptAt),
+  ],
+);

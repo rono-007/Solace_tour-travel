@@ -9,6 +9,7 @@ import type {
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MIN_IMAGE_BYTES = 64;
 export const MAX_IMAGE_DIMENSION = 8000;
+export const MAX_IMAGE_PIXELS = 40_000_000; // 40 MP decompression bomb ceiling
 
 const MIME_TO_EXT: Record<AllowedImageMime, ImageExtension> = {
   "image/jpeg": "jpg",
@@ -27,7 +28,7 @@ function readU16BE(buf: Uint8Array, offset: number): number {
 
 function readU32BE(buf: Uint8Array, offset: number): number {
   return (
-    ((buf[offset] ?? 0) * 16777216) +
+    (buf[offset] ?? 0) * 16777216 +
     (((buf[offset + 1] ?? 0) << 16) |
       ((buf[offset + 2] ?? 0) << 8) |
       (buf[offset + 3] ?? 0))
@@ -38,6 +39,23 @@ function readU16LE(buf: Uint8Array, offset: number): number {
   return (buf[offset] ?? 0) | ((buf[offset + 1] ?? 0) << 8);
 }
 
+function readU32LE(buf: Uint8Array, offset: number): number {
+  return (
+    ((buf[offset] ?? 0) |
+      ((buf[offset + 1] ?? 0) << 8) |
+      ((buf[offset + 2] ?? 0) << 16) |
+      ((buf[offset + 3] ?? 0) << 24)) >>>
+    0
+  );
+}
+
+function writeU32LE(buf: Uint8Array, offset: number, val: number) {
+  buf[offset] = val & 0xff;
+  buf[offset + 1] = (val >>> 8) & 0xff;
+  buf[offset + 2] = (val >>> 16) & 0xff;
+  buf[offset + 3] = (val >>> 24) & 0xff;
+}
+
 function matchAscii(buf: Uint8Array, offset: number, text: string): boolean {
   if (offset + text.length > buf.length) return false;
   for (let i = 0; i < text.length; i += 1) {
@@ -46,7 +64,9 @@ function matchAscii(buf: Uint8Array, offset: number, text: string): boolean {
   return true;
 }
 
-function parsePngDimensions(buf: Uint8Array): { width: number; height: number } | null {
+function parsePngDimensions(
+  buf: Uint8Array,
+): { width: number; height: number } | null {
   if (buf.length < 24) return null;
   if (
     buf[0] !== 0x89 ||
@@ -66,7 +86,9 @@ function parsePngDimensions(buf: Uint8Array): { width: number; height: number } 
   return { width, height };
 }
 
-function parseJpegDimensions(buf: Uint8Array): { width: number; height: number } | null {
+function parseJpegDimensions(
+  buf: Uint8Array,
+): { width: number; height: number } | null {
   if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) {
     return null;
   }
@@ -84,7 +106,6 @@ function parseJpegDimensions(buf: Uint8Array): { width: number; height: number }
     if (offset + 2 > buf.length) break;
     const segLength = readU16BE(buf, offset);
     if (segLength < 2 || offset + segLength > buf.length) break;
-    // Start Of Frame markers carrying image dimensions
     if (
       (marker >= 0xc0 && marker <= 0xc3) ||
       (marker >= 0xc5 && marker <= 0xc7) ||
@@ -101,13 +122,17 @@ function parseJpegDimensions(buf: Uint8Array): { width: number; height: number }
   return null;
 }
 
-function parseWebpDimensions(buf: Uint8Array): { width: number; height: number } | null {
+function parseWebpDimensions(
+  buf: Uint8Array,
+): { width: number; height: number } | null {
   if (buf.length < 30) return null;
   if (!matchAscii(buf, 0, "RIFF") || !matchAscii(buf, 8, "WEBP")) return null;
 
   if (matchAscii(buf, 12, "VP8X")) {
-    const w = 1 + ((buf[24] ?? 0) | ((buf[25] ?? 0) << 8) | ((buf[26] ?? 0) << 16));
-    const h = 1 + ((buf[27] ?? 0) | ((buf[28] ?? 0) << 8) | ((buf[29] ?? 0) << 16));
+    const w =
+      1 + ((buf[24] ?? 0) | ((buf[25] ?? 0) << 8) | ((buf[26] ?? 0) << 16));
+    const h =
+      1 + ((buf[27] ?? 0) | ((buf[28] ?? 0) << 8) | ((buf[29] ?? 0) << 16));
     return { width: w, height: h };
   }
   if (matchAscii(buf, 12, "VP8 ")) {
@@ -130,7 +155,9 @@ function parseWebpDimensions(buf: Uint8Array): { width: number; height: number }
   return null;
 }
 
-function parseAvifDimensions(buf: Uint8Array): { width: number; height: number } | null {
+function parseAvifDimensions(
+  buf: Uint8Array,
+): { width: number; height: number } | null {
   if (buf.length < 16 || !matchAscii(buf, 4, "ftyp")) return null;
   const ftypSize = readU32BE(buf, 0);
   if (ftypSize < 16 || ftypSize > 4096 || ftypSize > buf.length) return null;
@@ -143,7 +170,6 @@ function parseAvifDimensions(buf: Uint8Array): { width: number; height: number }
   }
   if (!isAvif) return null;
 
-  // Scan top-level/nested boxes for `ispe` (Image Spatial Extents)
   for (let i = ftypSize; i + 20 <= buf.length; i += 1) {
     if (matchAscii(buf, i + 4, "ispe")) {
       const boxSize = readU32BE(buf, i);
@@ -175,6 +201,137 @@ export function detectAndMeasureImage(
   return null;
 }
 
+function concatUint8Arrays(chunks: Uint8Array[]): Uint8Array {
+  const total = chunks.reduce((acc, c) => acc + c.byteLength, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+
+const PNG_META_CHUNKS = new Set(["tEXt", "zTXt", "iTXt", "eXIf", "tIME"]);
+
+function stripPngMetadata(bytes: Uint8Array): Uint8Array {
+  const out: Uint8Array[] = [bytes.subarray(0, 8)];
+  let offset = 8;
+  while (offset + 12 <= bytes.length) {
+    const length = readU32BE(bytes, offset);
+    const totalChunk = 12 + length;
+    if (offset + totalChunk > bytes.length) return bytes;
+    const type = String.fromCharCode(
+      bytes[offset + 4] ?? 0,
+      bytes[offset + 5] ?? 0,
+      bytes[offset + 6] ?? 0,
+      bytes[offset + 7] ?? 0,
+    );
+    if (!PNG_META_CHUNKS.has(type)) {
+      out.push(bytes.subarray(offset, offset + totalChunk));
+    }
+    offset += totalChunk;
+    if (type === "IEND") break;
+  }
+  const stripped = concatUint8Arrays(out);
+  return stripped.byteLength >= MIN_IMAGE_BYTES ? stripped : bytes;
+}
+
+function stripJpegMetadata(bytes: Uint8Array): Uint8Array {
+  const out: Uint8Array[] = [bytes.subarray(0, 2)]; // SOI
+  let offset = 2;
+  while (offset + 2 <= bytes.length) {
+    if (bytes[offset] !== 0xff) return bytes;
+    const markerStart = offset;
+    while (offset < bytes.length && bytes[offset] === 0xff) offset += 1;
+    if (offset >= bytes.length) break;
+    const marker = bytes[offset] ?? 0;
+    offset += 1;
+
+    if (marker === 0xda) {
+      // SOS: keep remainder of compressed entropy scan through EOI
+      out.push(bytes.subarray(markerStart));
+      break;
+    }
+    if (marker === 0xd9) {
+      out.push(bytes.subarray(markerStart, offset));
+      break;
+    }
+    if (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd8)) {
+      out.push(bytes.subarray(markerStart, offset));
+      continue;
+    }
+    if (offset + 2 > bytes.length) return bytes;
+    const segLen = readU16BE(bytes, offset);
+    if (segLen < 2 || offset + segLen > bytes.length) return bytes;
+    const segEnd = offset + segLen;
+    // Strip APP1..APP13 (EXIF, GPS, XMP, IPTC) & COM comment segments
+    const shouldDrop =
+      marker === 0xfe || (marker >= 0xe1 && marker <= 0xed);
+    if (!shouldDrop) {
+      out.push(bytes.subarray(markerStart, segEnd));
+    }
+    offset = segEnd;
+  }
+  const stripped = concatUint8Arrays(out);
+  return stripped.byteLength >= MIN_IMAGE_BYTES &&
+    parseJpegDimensions(stripped) !== null
+    ? stripped
+    : bytes;
+}
+
+function stripWebpMetadata(bytes: Uint8Array): Uint8Array {
+  if (bytes.length < 16 || !matchAscii(bytes, 12, "VP8X")) {
+    return bytes;
+  }
+  const out: Uint8Array[] = [bytes.subarray(0, 12)];
+  let offset = 12;
+  let vp8xOffset = -1;
+  while (offset + 8 <= bytes.length) {
+    const fourcc = String.fromCharCode(
+      bytes[offset] ?? 0,
+      bytes[offset + 1] ?? 0,
+      bytes[offset + 2] ?? 0,
+      bytes[offset + 3] ?? 0,
+    );
+    const size = readU32LE(bytes, offset + 4);
+    const padded = size + (size % 2);
+    const chunkEnd = offset + 8 + padded;
+    if (chunkEnd > bytes.length) return bytes;
+    if (fourcc !== "EXIF" && fourcc !== "XMP ") {
+      if (fourcc === "VP8X") {
+        vp8xOffset = out.reduce((acc, c) => acc + c.byteLength, 0);
+      }
+      out.push(bytes.subarray(offset, chunkEnd));
+    }
+    offset = chunkEnd;
+  }
+  const stripped = concatUint8Arrays(out);
+  if (vp8xOffset >= 0 && vp8xOffset + 9 < stripped.length) {
+    // Clear EXIF (bit 3) and XMP (bit 2) flags in VP8X header
+    stripped[vp8xOffset + 8] = (stripped[vp8xOffset + 8] ?? 0) & ~0x0c;
+  }
+  writeU32LE(stripped, 4, stripped.byteLength - 8);
+  return stripped.byteLength >= MIN_IMAGE_BYTES &&
+    parseWebpDimensions(stripped) !== null
+    ? stripped
+    : bytes;
+}
+
+export function stripImageMetadata(
+  bytes: Uint8Array,
+  mimeType: AllowedImageMime,
+): Uint8Array {
+  try {
+    if (mimeType === "image/png") return stripPngMetadata(bytes);
+    if (mimeType === "image/jpeg") return stripJpegMetadata(bytes);
+    if (mimeType === "image/webp") return stripWebpMetadata(bytes);
+    return bytes;
+  } catch {
+    return bytes;
+  }
+}
+
 export function validateImageUpload(
   bytes: Uint8Array,
   declaredMimeType?: string,
@@ -186,7 +343,6 @@ export function validateImageUpload(
     throw new MediaValidationError("Image file exceeds the 5 MB upload limit.");
   }
 
-  // Block SVG/HTML script payloads disguised as binary uploads
   const headText = new TextDecoder("utf-8", {
     fatal: false,
     ignoreBOM: true,
@@ -233,13 +389,21 @@ export function validateImageUpload(
     );
   }
 
+  if (detected.width * detected.height > MAX_IMAGE_PIXELS) {
+    throw new MediaValidationError(
+      `Image total pixel count exceeds ${MAX_IMAGE_PIXELS} pixels.`,
+    );
+  }
+
+  const sanitizedBytes = stripImageMetadata(bytes, detected.mimeType);
+
   return {
-    bytes,
+    bytes: sanitizedBytes,
     mimeType: detected.mimeType,
     extension: MIME_TO_EXT[detected.mimeType],
     width: detected.width,
     height: detected.height,
-    sizeBytes: bytes.byteLength,
+    sizeBytes: sanitizedBytes.byteLength,
   };
 }
 
@@ -249,13 +413,15 @@ export function buildMediaObjectKey(
   extension: ImageExtension,
   kind: MediaKind = "cover",
   variantUuid?: string,
+  envPrefix?: string,
 ): string {
-  if (folder === "promotions") {
-    return `promotions/${mediaId}/banner.${extension}`;
-  }
-  if (folder === "tours" && kind === "gallery") {
-    const subId = variantUuid || crypto.randomUUID();
-    return `tours/${mediaId}/gallery/${subId}.${extension}`;
-  }
-  return `${folder}/${mediaId}/cover.${extension}`;
+  const versionSegment = variantUuid || crypto.randomUUID();
+  const basePath =
+    folder === "promotions"
+      ? `promotions/${mediaId}/${versionSegment}-banner.${extension}`
+      : folder === "tours" && kind === "gallery"
+        ? `tours/${mediaId}/gallery/${versionSegment}.${extension}`
+        : `${folder}/${mediaId}/${versionSegment}-${kind}.${extension}`;
+
+  return envPrefix ? `${envPrefix}/${basePath}` : basePath;
 }

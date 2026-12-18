@@ -40,13 +40,18 @@ export async function POST(request, { params }) {
       (backendConnected &&
         (data.service !== "tour" || channel === "email"))
     ) {
+      const forwardHeaders = {
+        "Content-Type": "application/json",
+        "Idempotency-Key": request.headers.get("Idempotency-Key") || "",
+      };
+      const turnstileHeader = request.headers.get("CF-Turnstile-Response");
+      if (turnstileHeader) {
+        forwardHeaders["CF-Turnstile-Response"] = turnstileHeader;
+      }
       const result = await apiRequest("/enquiries/" + channel, {
         method: "POST",
         cache: "no-store",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": request.headers.get("Idempotency-Key") || "",
-        },
+        headers: forwardHeaders,
         body: JSON.stringify(data),
       });
       return response({ data: result }, channel === "email" ? 202 : 200);
@@ -120,15 +125,36 @@ export async function POST(request, { params }) {
         lines.push(
           "Preferred departure: " + date(data.preferredDate, "departure date"),
         );
-      lines.push("Adults: " + count(data.travellers, "adults"));
-      if (data.children !== undefined && data.children !== "") {
-        const childrenCount = count(data.children, "children", 0);
-        if (childrenCount > 0) lines.push("Children: " + childrenCount);
+      const adultsCount = count(data.travellers, "adults");
+      const childrenCount =
+        data.children !== undefined && data.children !== ""
+          ? count(data.children, "children", 0)
+          : 0;
+      const infantCount =
+        data.infants !== undefined && data.infants !== ""
+          ? count(data.infants, "infants", 0)
+          : 0;
+      if (plan) {
+        const rules = plan.travellerRules || {};
+        const adultsMin = rules.adultsMin ?? 1;
+        if (adultsCount < adultsMin)
+          throw new Error(`At least ${adultsMin} adult(s) are required.`);
+        if (rules.childrenAllowed === false && childrenCount > 0)
+          throw new Error("Children are not eligible for this itinerary.");
+        if (rules.infantsAllowed === false && infantCount > 0)
+          throw new Error("Infants are not eligible for this itinerary.");
+        const counted =
+          adultsCount +
+          (rules.countChildrenTowardOccupancy !== false ? childrenCount : 0) +
+          (rules.countInfantsTowardOccupancy === true ? infantCount : 0);
+        const minT = plan.minTravellers ?? 1;
+        const maxT = plan.maxTravellers ?? 50;
+        if (counted < minT || counted > maxT)
+          throw new Error(`This itinerary accepts ${minT} to ${maxT} travellers.`);
       }
-      if (data.infants !== undefined && data.infants !== "") {
-        const infantCount = count(data.infants, "infants", 0);
-        if (infantCount > 0) lines.push("Infants: " + infantCount);
-      }
+      lines.push("Adults: " + adultsCount);
+      if (childrenCount > 0) lines.push("Children: " + childrenCount);
+      if (infantCount > 0) lines.push("Infants: " + infantCount);
       if (data.hotelCategory) {
         if (!["3 Star", "4 Star", "5 Star"].includes(data.hotelCategory))
           throw new Error("Choose a valid hotel category.");
@@ -195,9 +221,12 @@ export async function POST(request, { params }) {
     return response(
       {
         error: {
-          message: error.status
-            ? "The enquiry service is temporarily unavailable. Please try again."
-            : error.message,
+          message:
+            error.status && error.status < 500
+              ? error.message
+              : error.status
+                ? "The enquiry service is temporarily unavailable. Please try again."
+                : error.message,
         },
       },
       error.status || 422,

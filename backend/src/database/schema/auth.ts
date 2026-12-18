@@ -57,6 +57,7 @@ export const users = sqliteTable(
     cfSubject: text("cf_subject"),
     isActive: integer("is_active").notNull().default(1),
     lastLoginAt: integer("last_login_at"),
+    tokenValidAfter: integer("token_valid_after").notNull().default(0),
     version: integer("version").notNull().default(1),
     createdAt: integer("created_at")
       .notNull()
@@ -69,5 +70,6 @@ export const users = sqliteTable(
   (table) => [
     index("idx_users_role").on(table.roleId),
     index("idx_users_active").on(table.isActive, table.deletedAt),
+    index("idx_users_cf_subject").on(table.cfSubject),
   ],
 );

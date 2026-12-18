@@ -3,6 +3,7 @@ import { escapeHtml } from "../../utils/slug";
 
 export interface SendEmailInput {
   enquiryId: string;
+  attemptNumber?: number;
   replyTo: string;
   subject: string;
   bodyText: string;
@@ -33,12 +34,13 @@ export async function sendViaResend(
     <p style="font-size:12px;color:#52665e;">Enquiry ID: ${escapeHtml(input.enquiryId)}</p>
   </div>`;
 
+  const attemptSuffix = input.attemptNumber ? `-a${input.attemptNumber}` : "";
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${config.apiKey}`,
       "Content-Type": "application/json",
-      "Idempotency-Key": `solace-enquiry-${input.enquiryId}`,
+      "Idempotency-Key": `solace-enquiry-${input.enquiryId}${attemptSuffix}`,
     },
     body: JSON.stringify({
       from: config.from,

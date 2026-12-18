@@ -27,16 +27,18 @@ erDiagram
 
     tour_packages ||--o{ enquiries : referenced_by
     enquiries ||--o| email_outbox : queues
+    email_outbox ||--o{ email_outbox_events : records
     enquiries ||--o{ enquiry_notes : annotated_with
+    media_assets ||--o{ media_cleanup_jobs : queues_cleanup
 ```
 
-## Table Summary (16 Tables)
+## Table Summary (19 Tables)
 
 | Domain | Tables | Notes |
 | --- | --- | --- |
-| Identity & RBAC | `roles`, `permissions`, `role_permissions`, `users` | Default-deny permission checks (`admin`, `editor`, `enquiry_agent`), `version` optimistic locking, soft delete on `users`. |
-| Media References | `media_assets` | Stores Neon S3 `object_key`, public delivery `url` (`/api/v1/media/{id}`), dimensions (`width`, `height`), focal points (`focal_x`, `focal_y`), `status` (`draft`/`published`/`archived`). No image binaries in D1. |
-| Tour Catalogue | `destinations`, `tour_categories`, `tour_packages`, `package_categories` | Normalized SEO slugs, classification (`domestic`/`international`), tour format (`private`/`shared`), JSON columns for daily itinerary, inclusions, exclusions, traveller rules, gallery refs, and additional info. |
+| Identity & RBAC | `roles`, `permissions`, `role_permissions`, `users` | Default-deny 5-role hierarchy (`super_admin`, `admin`, `content_editor`, `enquiry_manager`, `viewer` plus legacy aliases), `cf_subject`, `token_valid_after`, `version` optimistic locking, soft delete on `users`. |
+| Media References | `media_assets`, `media_cleanup_jobs` | Stores environment-prefixed Neon S3 `object_key`, versioned delivery `url` (`/api/v1/media/{id}?v=N`), dimensions, focal points, `status`, plus failed-deletion cleanup retry jobs (`media_cleanup_jobs`). No image binaries in D1. |
+| Tour Catalogue | `destinations`, `tour_categories`, `tour_packages`, `package_categories` | Normalized SEO slugs, classification (`domestic`/`international`), tour format (`private`/`shared`), independent per-enquiry vs departure minimums, JSON columns for daily itinerary, inclusions, exclusions, traveller rules, gallery refs, and additional info. |
 | Promotions | `special_packages` | Scheduled promotional banners (`homepage`) with `revision`, `priority`, `enabled`, `starts_at`, `ends_at`. |
-| Enquiries & Delivery | `enquiries`, `enquiry_notes`, `email_outbox` | Unique `idempotency_key` + `request_hash`, atomic `DB.batch` insert with outbox lease columns (`lease_token`, `lease_until`, `attempt_count`, `next_attempt_at`). WhatsApp drafts do not persist personal enquiry rows. |
-| Governance & Telemetry | `analytics_events`, `audit_logs`, `site_settings` | Non-PII traffic events, append-only staff mutation audit log (`ip_hash`, `request_id`), and public/private runtime settings (`whatsapp_number`, etc.). |
+| Enquiries & Delivery | `enquiries`, `enquiry_notes`, `email_outbox`, `email_outbox_events` | Unique `idempotency_key` + `payload_hash`, `retention_expires_at`, atomic `DB.batch` insert, outbox lease recovery columns (`processing_started_at`, `lease_until`, `attempt_count`, `next_attempt_at`), and immutable `email_outbox_events` attempt history. WhatsApp drafts do not persist personal enquiry rows. |
+| Governance & Telemetry | `analytics_events`, `audit_logs`, `rate_limit_buckets`, `site_settings` | Non-PII traffic events, append-only immutable staff/security audit log (`actor_role`, `result`, `ip_hash`, `request_id`), distributed D1 rate-limit counters, and public/private runtime settings (`whatsapp_number`, etc.). |

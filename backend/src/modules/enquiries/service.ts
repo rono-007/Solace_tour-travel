@@ -1,12 +1,19 @@
-import { eq } from "drizzle-orm";
-import { createDb, type AppDatabase } from "../../database/client";
-import { emailOutbox, enquiries, siteSettings } from "../../database/schema";
+import { and, eq, isNull } from "drizzle-orm";
 import { requireEmailConfig } from "../../config/env";
-import type { AppBindings } from "../../types/env";
+import { createDb, type AppDatabase } from "../../database/client";
+import {
+  emailOutbox,
+  enquiries,
+  enquiryNotes,
+  siteSettings,
+  users,
+} from "../../database/schema";
+import type { AppBindings, AuthStaff } from "../../types/env";
 import { sha256Hex } from "../../utils/crypto";
 import {
   BadRequestError,
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   ServiceUnavailableError,
   ValidationError,
@@ -17,9 +24,13 @@ import {
   enquiryInputSchema,
   type EnquiryInput,
 } from "../../validators/enquiries";
+import { assertEnquiryAccess } from "../auth/policy";
+import { parseTravellerRules } from "../tours/mapper";
 import { findPublishedPackageForEnquiry } from "../tours/repository";
+import type { TravellerRules } from "../tours/types";
 
 const WHATSAPP_REGEX = /^[1-9]\d{6,14}$/;
+const RETENTION_SECONDS = 365 * 24 * 60 * 60;
 
 export async function resolveWhatsappNumber(
   db: AppDatabase,
@@ -41,6 +52,19 @@ export async function resolveWhatsappNumber(
     );
   }
   return candidate;
+}
+
+export function computeCountedPartySize(
+  adults: number,
+  children: number,
+  infants: number,
+  rules: TravellerRules,
+): number {
+  return (
+    adults +
+    (rules.countChildrenTowardOccupancy ? children : 0) +
+    (rules.countInfantsTowardOccupancy ? infants : 0)
+  );
 }
 
 export function formatEnquiryLines(
@@ -72,7 +96,9 @@ export function formatEnquiryLines(
     }
     if (typeof input.flightNeeded === "boolean") {
       const origin = input.flightOrigin ? ` (from ${input.flightOrigin})` : "";
-      lines.push(`Flight needed: ${input.flightNeeded ? `Yes${origin}` : "No"}`);
+      lines.push(
+        `Flight needed: ${input.flightNeeded ? `Yes${origin}` : "No"}`,
+      );
     }
   } else if (input.service === "flight") {
     lines.push(`Flight from ${input.origin} to ${input.destination}`);
@@ -101,7 +127,12 @@ async function resolveTourPackageIfReferenced(
   db: AppDatabase,
   input: EnquiryInput,
 ) {
-  if (input.service !== "tour" || !input.plan || !input.type || !input.destination) {
+  if (
+    input.service !== "tour" ||
+    !input.plan ||
+    !input.type ||
+    !input.destination
+  ) {
     return null;
   }
   const pkg = await findPublishedPackageForEnquiry(
@@ -114,33 +145,46 @@ async function resolveTourPackageIfReferenced(
     throw new NotFoundError("This itinerary is unavailable.");
   }
 
-  const totalParty =
-    input.travellers + (input.children ?? 0) + (input.infants ?? 0);
-  if (totalParty < pkg.minTravellers || totalParty > pkg.maxTravellers) {
+  const rules = parseTravellerRules(pkg.travellerRulesJson);
+  const childrenCount = input.children ?? 0;
+  const infantsCount = input.infants ?? 0;
+
+  if (input.travellers < rules.adultsMin) {
     throw new ValidationError(
-      `This package accepts ${pkg.minTravellers}–${pkg.maxTravellers} total travellers.`,
+      `At least ${rules.adultsMin} adult(s) required for this itinerary.`,
       {
-        travellers: [
-          `Total party size must be between ${pkg.minTravellers} and ${pkg.maxTravellers}.`,
-        ],
+        travellers: [`At least ${rules.adultsMin} adult(s) required.`],
       },
     );
   }
-  const rules = parseJsonSafe<{
-    adultsMin?: number;
-    childrenAllowed?: boolean;
-    infantsAllowed?: boolean;
-  }>(pkg.travellerRulesJson, {});
-  if (rules.adultsMin && input.travellers < rules.adultsMin) {
+  if (!rules.childrenAllowed && childrenCount > 0) {
+    throw new ValidationError("Children are not permitted on this package.", {
+      children: ["Children are not permitted on this itinerary."],
+    });
+  }
+  if (!rules.infantsAllowed && infantsCount > 0) {
+    throw new ValidationError("Infants are not permitted on this package.", {
+      infants: ["Infants are not permitted on this itinerary."],
+    });
+  }
+
+  const countedParty = computeCountedPartySize(
+    input.travellers,
+    childrenCount,
+    infantsCount,
+    rules,
+  );
+
+  // Per-enquiry minTravellers..maxTravellers check is independent of group minDepartureTravellers
+  if (countedParty < pkg.minTravellers || countedParty > pkg.maxTravellers) {
     throw new ValidationError(
-      `At least ${rules.adultsMin} adult(s) required for this itinerary.`,
+      `This package accepts ${pkg.minTravellers}–${pkg.maxTravellers} counted travellers per enquiry.`,
+      {
+        travellers: [
+          `Counted party size (${countedParty}) must be between ${pkg.minTravellers} and ${pkg.maxTravellers}.`,
+        ],
+      },
     );
-  }
-  if (rules.childrenAllowed === false && (input.children ?? 0) > 0) {
-    throw new ValidationError("Children are not permitted on this package.");
-  }
-  if (rules.infantsAllowed === false && (input.infants ?? 0) > 0) {
-    throw new ValidationError("Infants are not permitted on this package.");
   }
 
   return pkg;
@@ -161,7 +205,6 @@ export async function createWhatsappDraftService(
   const message = formatEnquiryLines(input, pkg).join("\n");
   const url = `https://wa.me/${businessNumber}?text=${encodeURIComponent(message)}`;
 
-  // No database persistence of personal enquiry data for WhatsApp drafts
   return { businessNumber, message, url };
 }
 
@@ -169,6 +212,7 @@ export async function submitEmailEnquiryService(
   bindings: AppBindings,
   rawBody: unknown,
   idempotencyKeyHeader: string | undefined,
+  requestId = "public",
 ) {
   const key = idempotencyKeyHeader?.trim();
   if (!key || key.length < 16 || key.length > 128) {
@@ -186,7 +230,6 @@ export async function submitEmailEnquiryService(
   const db = createDb(bindings.DB);
   const pkg = await resolveTourPackageIfReferenced(db, input);
 
-  // Strip turnstileToken before computing request hash so retries match cleanly
   const { turnstileToken: _ignored, ...canonicalInput } = input;
   const canonicalJson = JSON.stringify(canonicalInput);
   const requestHash = await sha256Hex(canonicalJson);
@@ -211,7 +254,9 @@ export async function submitEmailEnquiryService(
 
   const enquiryId = crypto.randomUUID();
   const outboxId = crypto.randomUUID();
+  const eventId = crypto.randomUUID();
   const now = Math.floor(Date.now() / 1000);
+  const retentionExpiresAt = now + RETENTION_SECONDS;
   const contactEmail = input.contactEmail!.trim().toLowerCase();
   const contactName =
     input.service === "tour" && input.name ? input.name : "";
@@ -234,8 +279,8 @@ export async function submitEmailEnquiryService(
     `INSERT INTO enquiries (
       id, service, channel, idempotency_key, request_hash, contact_name,
       contact_email, package_id, package_slug, category_slug, destination_slug,
-      payload_json, status, version, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', 1, ?, ?)`,
+      payload_json, status, retention_expires_at, version, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, 1, ?, ?)`,
   ).bind(
     enquiryId,
     input.service,
@@ -253,6 +298,7 @@ export async function submitEmailEnquiryService(
         ? input.destination
         : null,
     canonicalJson,
+    retentionExpiresAt,
     now,
     now,
   );
@@ -274,10 +320,19 @@ export async function submitEmailEnquiryService(
     now,
   );
 
+  const insertOutboxEventStmt = bindings.DB.prepare(
+    `INSERT INTO email_outbox_events (
+      id, outbox_id, enquiry_id, event_type, attempt_number, request_id, created_at
+    ) VALUES (?, ?, ?, 'queued', 0, ?, ?)`,
+  ).bind(eventId, outboxId, enquiryId, requestId, now);
+
   try {
-    await bindings.DB.batch([insertEnquiryStmt, insertOutboxStmt]);
+    await bindings.DB.batch([
+      insertEnquiryStmt,
+      insertOutboxStmt,
+      insertOutboxEventStmt,
+    ]);
   } catch (err) {
-    // Handle race condition where duplicate Idempotency-Key arrived concurrently
     const raceRow = await db
       .select({ id: enquiries.id, requestHash: enquiries.requestHash })
       .from(enquiries)
@@ -295,4 +350,164 @@ export async function submitEmailEnquiryService(
   }
 
   return { enquiryId, status: "queued" as const };
+}
+
+export async function updateEnquiryAdminService(
+  bindings: AppBindings,
+  staff: AuthStaff,
+  id: string,
+  input: { version: number; status?: string; assignedTo?: string | null },
+) {
+  const db = createDb(bindings.DB);
+  const existingRows = await db
+    .select()
+    .from(enquiries)
+    .where(and(eq(enquiries.id, id), isNull(enquiries.deletedAt)))
+    .limit(1);
+  const existing = existingRows[0];
+  if (!existing) throw new NotFoundError("Enquiry not found.");
+
+  assertEnquiryAccess(staff, existing);
+
+  if (
+    input.assignedTo !== undefined &&
+    input.assignedTo !== existing.assignedTo &&
+    !staff.permissions.includes("enquiries:assign")
+  ) {
+    throw new ForbiddenError(
+      "Reassigning enquiries requires enquiries:assign permission.",
+    );
+  }
+
+  if (existing.version !== input.version) {
+    throw new ConflictError("Enquiry was modified by another agent.");
+  }
+
+  if (input.assignedTo) {
+    const assignee = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(
+          eq(users.id, input.assignedTo),
+          eq(users.isActive, 1),
+          isNull(users.deletedAt),
+        ),
+      )
+      .limit(1);
+    if (!assignee[0]) {
+      throw new NotFoundError("Assigned staff user not found or inactive.");
+    }
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const updated = await db
+    .update(enquiries)
+    .set({
+      status: input.status ?? existing.status,
+      assignedTo:
+        input.assignedTo === undefined
+          ? existing.assignedTo
+          : input.assignedTo,
+      version: existing.version + 1,
+      updatedAt: now,
+    })
+    .where(and(eq(enquiries.id, id), eq(enquiries.version, input.version)))
+    .returning({
+      id: enquiries.id,
+      status: enquiries.status,
+      assignedTo: enquiries.assignedTo,
+      version: enquiries.version,
+    });
+
+  if (!updated[0]) throw new ConflictError("Concurrent enquiry update.");
+  return updated[0];
+}
+
+export async function addEnquiryNoteService(
+  bindings: AppBindings,
+  staff: AuthStaff,
+  enquiryId: string,
+  noteText: string,
+) {
+  const db = createDb(bindings.DB);
+  const rows = await db
+    .select({ id: enquiries.id, assignedTo: enquiries.assignedTo })
+    .from(enquiries)
+    .where(and(eq(enquiries.id, enquiryId), isNull(enquiries.deletedAt)))
+    .limit(1);
+  if (!rows[0]) throw new NotFoundError("Enquiry not found.");
+
+  assertEnquiryAccess(staff, rows[0]);
+
+  const noteId = crypto.randomUUID();
+  const now = Math.floor(Date.now() / 1000);
+  await db.insert(enquiryNotes).values({
+    id: noteId,
+    enquiryId,
+    authorId: staff.id,
+    note: noteText,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  return { id: noteId, enquiryId, note: noteText, createdAt: now };
+}
+
+export async function retryFailedOutboxJobService(
+  bindings: AppBindings,
+  staff: AuthStaff,
+  jobId: string,
+  requestId: string,
+) {
+  const db = createDb(bindings.DB);
+  const existingRows = await db
+    .select({
+      id: emailOutbox.id,
+      enquiryId: emailOutbox.enquiryId,
+      state: emailOutbox.state,
+    })
+    .from(emailOutbox)
+    .where(eq(emailOutbox.id, jobId))
+    .limit(1);
+  const existing = existingRows[0];
+  if (!existing) throw new NotFoundError("Outbox job not found.");
+
+  if (existing.state !== "failed") {
+    throw new ConflictError(
+      `Only permanently failed outbox jobs may be manually retried (current state: ${existing.state}).`,
+    );
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const batchRes = await bindings.DB.batch([
+    bindings.DB.prepare(
+      `UPDATE email_outbox
+       SET state = 'pending', attempt_count = 0, next_attempt_at = ?,
+           processing_started_at = NULL, lease_until = NULL, lease_token = NULL,
+           last_error_code = NULL, updated_at = ?
+       WHERE id = ? AND state = 'failed'
+       RETURNING id, state`,
+    ).bind(now, now, jobId),
+    bindings.DB.prepare(
+      `INSERT INTO email_outbox_events (
+        id, outbox_id, enquiry_id, event_type, attempt_number, actor_id, request_id, created_at
+      ) VALUES (?, ?, ?, 'manual_retry', 0, ?, ?, ?)`,
+    ).bind(
+      crypto.randomUUID(),
+      jobId,
+      existing.enquiryId,
+      staff.id,
+      requestId,
+      now,
+    ),
+  ]);
+
+  const updated = batchRes[0]?.results?.[0] as
+    | { id: string; state: string }
+    | undefined;
+  if (!updated) {
+    throw new ConflictError("Outbox job state changed concurrently.");
+  }
+  return updated;
 }

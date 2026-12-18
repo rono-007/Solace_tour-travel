@@ -1,47 +1,71 @@
+import type { Context } from "hono";
 import { Hono } from "hono";
-import { and, desc, eq, isNull, type SQL } from "drizzle-orm";
-import { z } from "zod";
 import { createDb } from "../../database/client";
-import {
-  emailOutbox,
-  enquiries,
-  enquiryNotes,
-  users,
-} from "../../database/schema";
 import { authenticateStaff, requirePermission } from "../../middleware/auth";
 import { bodyLimitMiddleware } from "../../middleware/body-limit";
 import { rateLimitMiddleware } from "../../middleware/rate-limit";
 import { verifyTurnstileIfConfigured } from "../../middleware/turnstile";
 import type { AppEnv } from "../../types/env";
-import { ConflictError, NotFoundError } from "../../utils/errors";
-import { paginationQuerySchema } from "../../utils/pagination";
+import { NotFoundError } from "../../utils/errors";
 import { ok } from "../../utils/response";
-import { parseJsonSafe } from "../../utils/slug";
 import { uuidSchema } from "../../validators/common";
-import { recordAudit } from "../audit/service";
+import { assertEnquiryAccess } from "../auth/policy";
 import {
+  extractSafeClientIp,
+  recordAudit,
+  recordAuditSafe,
+} from "../audit/service";
+import { formatEnquiryDetailDto, formatEnquirySummaryDto } from "./mapper";
+import {
+  findEnquiryDetailById,
+  listEnquiriesScoped,
+  listFailedOutboxJobs,
+  listOutboxEventsByEnquiryId,
+} from "./repository";
+import {
+  adminEnquiryListQuerySchema,
+  adminUpdateEnquirySchema,
+  noteCreateSchema,
+} from "./schemas";
+import {
+  addEnquiryNoteService,
   createWhatsappDraftService,
+  retryFailedOutboxJobService,
   submitEmailEnquiryService,
+  updateEnquiryAdminService,
 } from "./service";
 
-const adminListQuerySchema = paginationQuerySchema.extend({
-  status: z
-    .enum(["new", "assigned", "quoted", "confirmed", "closed", "spam"])
-    .optional(),
-  service: z.enum(["tour", "flight", "hotel"]).optional(),
-});
+async function enforceTurnstile(
+  c: Context<AppEnv>,
+  body: Record<string, unknown>,
+) {
+  const turnstileToken =
+    (typeof body.turnstileToken === "string"
+      ? body.turnstileToken
+      : c.req.header("CF-Turnstile-Response")) || undefined;
 
-const adminUpdateEnquirySchema = z.object({
-  version: z.number().int().min(1),
-  status: z
-    .enum(["new", "assigned", "quoted", "confirmed", "closed", "spam"])
-    .optional(),
-  assignedTo: uuidSchema.nullable().optional(),
-});
-
-const noteCreateSchema = z.object({
-  note: z.string().trim().min(1).max(2000),
-});
+  try {
+    await verifyTurnstileIfConfigured(
+      c.env,
+      turnstileToken,
+      extractSafeClientIp(c),
+      "enquiry",
+    );
+  } catch (err) {
+    await recordAuditSafe(c, createDb(c.env.DB), {
+      action: "turnstile.failed",
+      resourceType: "turnstile",
+      resourceId: c.req.path,
+      result: "denied",
+      actorEmail: "anonymous",
+      actorRole: "public",
+      changes: {
+        reason: err instanceof Error ? err.message : "verification_failed",
+      },
+    });
+    throw err;
+  }
+}
 
 export function createPublicEnquiriesRoutes() {
   const router = new Hono<AppEnv>();
@@ -52,20 +76,13 @@ export function createPublicEnquiriesRoutes() {
     "/whatsapp",
     rateLimitMiddleware({
       bucket: "enquiry-whatsapp",
-      maxRequests: 30,
+      bindingName: "RL_PUBLIC_ENQUIRY",
+      maxRequests: 20,
       windowSeconds: 60,
     }),
     async (c) => {
       const body = (await c.req.json()) as Record<string, unknown>;
-      const turnstileToken =
-        (typeof body.turnstileToken === "string"
-          ? body.turnstileToken
-          : c.req.header("CF-Turnstile-Response")) || undefined;
-      await verifyTurnstileIfConfigured(
-        c.env,
-        turnstileToken,
-        c.req.header("CF-Connecting-IP"),
-      );
+      await enforceTurnstile(c, body);
 
       const draft = await createWhatsappDraftService(c.env, body);
       return ok(c, draft, 200, undefined, "no-store");
@@ -76,25 +93,19 @@ export function createPublicEnquiriesRoutes() {
     "/email",
     rateLimitMiddleware({
       bucket: "enquiry-email",
+      bindingName: "RL_PUBLIC_ENQUIRY",
       maxRequests: 10,
       windowSeconds: 60,
     }),
     async (c) => {
       const body = (await c.req.json()) as Record<string, unknown>;
-      const turnstileToken =
-        (typeof body.turnstileToken === "string"
-          ? body.turnstileToken
-          : c.req.header("CF-Turnstile-Response")) || undefined;
-      await verifyTurnstileIfConfigured(
-        c.env,
-        turnstileToken,
-        c.req.header("CF-Connecting-IP"),
-      );
+      await enforceTurnstile(c, body);
 
       const result = await submitEmailEnquiryService(
         c.env,
         body,
         c.req.header("Idempotency-Key"),
+        c.get("requestId") || "public",
       );
       return ok(c, result, 202, undefined, "no-store");
     },
@@ -109,97 +120,93 @@ export function createAdminEnquiriesRoutes() {
   router.use("*", authenticateStaff);
 
   router.get("/", requirePermission("enquiries:read"), async (c) => {
-    const query = adminListQuerySchema.parse(c.req.query());
+    const query = adminEnquiryListQuerySchema.parse(c.req.query());
+    const staff = c.get("staff")!;
     const db = createDb(c.env.DB);
     const offset = (query.page - 1) * query.limit;
 
-    const conditions: SQL[] = [isNull(enquiries.deletedAt)];
-    if (query.status) conditions.push(eq(enquiries.status, query.status));
-    if (query.service) conditions.push(eq(enquiries.service, query.service));
+    const assignedOnlyUserId = staff.permissions.includes("enquiries:read_all")
+      ? undefined
+      : staff.id;
 
-    const rows = await db
-      .select({
-        enquiry: enquiries,
-        outboxState: emailOutbox.state,
-        outboxError: emailOutbox.lastErrorCode,
-      })
-      .from(enquiries)
-      .leftJoin(emailOutbox, eq(emailOutbox.enquiryId, enquiries.id))
-      .where(and(...conditions))
-      .orderBy(desc(enquiries.createdAt))
-      .limit(query.limit)
-      .offset(offset);
+    const rows = await listEnquiriesScoped(db, {
+      status: query.status,
+      service: query.service,
+      assignedOnlyUserId,
+      limit: query.limit,
+      offset,
+    });
 
-    const data = rows.map(({ enquiry, outboxState, outboxError }) => ({
-      id: enquiry.id,
-      service: enquiry.service,
-      channel: enquiry.channel,
-      contactName: enquiry.contactName,
-      contactEmail: enquiry.contactEmail,
-      packageSlug: enquiry.packageSlug,
-      categorySlug: enquiry.categorySlug,
-      destinationSlug: enquiry.destinationSlug,
-      status: enquiry.status,
-      assignedTo: enquiry.assignedTo,
-      outboxState: outboxState ?? null,
-      outboxError: outboxError ?? null,
-      version: enquiry.version,
-      createdAt: enquiry.createdAt,
-      updatedAt: enquiry.updatedAt,
-    }));
+    const data = rows.map(({ enquiry, outboxState, outboxError }) =>
+      formatEnquirySummaryDto(enquiry, outboxState, outboxError),
+    );
 
     return ok(
       c,
       data,
+      200,
+      {
+        page: query.page,
+        limit: query.limit,
+        scope: assignedOnlyUserId ? "assigned" : "all",
+      },
+      "no-store",
+    );
+  });
+
+  router.get("/export", requirePermission("enquiries:export"), async (c) => {
+    const query = adminEnquiryListQuerySchema.parse(c.req.query());
+    const db = createDb(c.env.DB);
+    const offset = (query.page - 1) * query.limit;
+    const rows = await listEnquiriesScoped(db, {
+      status: query.status,
+      service: query.service,
+      limit: query.limit,
+      offset,
+    });
+
+    await recordAudit(c, db, {
+      action: "enquiry.export",
+      resourceType: "enquiry",
+      resourceId: "batch",
+      changes: { count: rows.length, page: query.page, status: query.status },
+    });
+
+    return ok(
+      c,
+      rows.map(({ enquiry, outboxState, outboxError }) =>
+        formatEnquirySummaryDto(enquiry, outboxState, outboxError),
+      ),
       200,
       { page: query.page, limit: query.limit },
       "no-store",
     );
   });
 
-  router.get("/outbox/failed", requirePermission("enquiries:read"), async (c) => {
+  router.get("/outbox/failed", requirePermission("enquiries:retry"), async (c) => {
     const db = createDb(c.env.DB);
-    const jobs = await db
-      .select({
-        id: emailOutbox.id,
-        enquiryId: emailOutbox.enquiryId,
-        recipient: emailOutbox.recipient,
-        subject: emailOutbox.subject,
-        state: emailOutbox.state,
-        attemptCount: emailOutbox.attemptCount,
-        lastErrorCode: emailOutbox.lastErrorCode,
-        updatedAt: emailOutbox.updatedAt,
-      })
-      .from(emailOutbox)
-      .where(eq(emailOutbox.state, "failed"))
-      .orderBy(desc(emailOutbox.updatedAt))
-      .limit(50);
-
+    const jobs = await listFailedOutboxJobs(db);
     return ok(c, jobs, 200, undefined, "no-store");
   });
 
   router.post(
     "/outbox/:jobId/retry",
-    requirePermission("enquiries:write"),
+    requirePermission("enquiries:retry"),
+    rateLimitMiddleware({
+      bucket: "admin-write",
+      bindingName: "RL_ADMIN_WRITE",
+      maxRequests: 60,
+      windowSeconds: 60,
+    }),
     async (c) => {
       const jobId = uuidSchema.parse(c.req.param("jobId"));
       const db = createDb(c.env.DB);
-      const now = Math.floor(Date.now() / 1000);
-      const updated = await db
-        .update(emailOutbox)
-        .set({
-          state: "pending",
-          attemptCount: 0,
-          nextAttemptAt: now,
-          leaseUntil: null,
-          leaseToken: null,
-          lastErrorCode: null,
-          updatedAt: now,
-        })
-        .where(eq(emailOutbox.id, jobId))
-        .returning({ id: emailOutbox.id, state: emailOutbox.state });
-
-      if (!updated[0]) throw new NotFoundError("Outbox job not found.");
+      const updated = await retryFailedOutboxJobService(
+        c.env,
+        c.get("staff")!,
+        jobId,
+        c.get("requestId") || "admin",
+      );
 
       await recordAudit(c, db, {
         action: "email_outbox.retry",
@@ -207,171 +214,100 @@ export function createAdminEnquiriesRoutes() {
         resourceId: jobId,
       });
 
-      return ok(c, updated[0], 200, undefined, "no-store");
+      return ok(c, updated, 200, undefined, "no-store");
     },
   );
 
   router.get("/:id", requirePermission("enquiries:read"), async (c) => {
     const id = uuidSchema.parse(c.req.param("id"));
+    const staff = c.get("staff")!;
     const db = createDb(c.env.DB);
-    const rows = await db
-      .select()
-      .from(enquiries)
-      .where(and(eq(enquiries.id, id), isNull(enquiries.deletedAt)))
-      .limit(1);
-    const enquiry = rows[0];
-    if (!enquiry) throw new NotFoundError("Enquiry not found.");
+    const detail = await findEnquiryDetailById(db, id);
+    if (!detail) throw new NotFoundError("Enquiry not found.");
 
-    const [notes, outbox] = await Promise.all([
-      db
-        .select({
-          id: enquiryNotes.id,
-          note: enquiryNotes.note,
-          authorEmail: users.email,
-          authorName: users.name,
-          createdAt: enquiryNotes.createdAt,
-        })
-        .from(enquiryNotes)
-        .innerJoin(users, eq(enquiryNotes.authorId, users.id))
-        .where(
-          and(eq(enquiryNotes.enquiryId, id), isNull(enquiryNotes.deletedAt)),
-        )
-        .orderBy(desc(enquiryNotes.createdAt)),
-      db
-        .select({
-          id: emailOutbox.id,
-          state: emailOutbox.state,
-          attemptCount: emailOutbox.attemptCount,
-          providerMessageId: emailOutbox.providerMessageId,
-          lastErrorCode: emailOutbox.lastErrorCode,
-          updatedAt: emailOutbox.updatedAt,
-        })
-        .from(emailOutbox)
-        .where(eq(emailOutbox.enquiryId, id))
-        .limit(1),
-    ]);
+    assertEnquiryAccess(staff, detail.enquiry);
 
     return ok(
       c,
-      {
-        ...enquiry,
-        payload: parseJsonSafe(enquiry.payloadJson, {}),
-        notes,
-        outbox: outbox[0] ?? null,
-      },
+      formatEnquiryDetailDto(detail.enquiry, detail.notes, detail.outbox),
       200,
       undefined,
       "no-store",
     );
   });
 
-  router.patch("/:id", requirePermission("enquiries:write"), async (c) => {
-    const id = uuidSchema.parse(c.req.param("id"));
-    const input = adminUpdateEnquirySchema.parse(await c.req.json());
-    const db = createDb(c.env.DB);
+  router.get(
+    "/:id/outbox-events",
+    requirePermission("enquiries:read"),
+    async (c) => {
+      const id = uuidSchema.parse(c.req.param("id"));
+      const staff = c.get("staff")!;
+      const db = createDb(c.env.DB);
+      const detail = await findEnquiryDetailById(db, id);
+      if (!detail) throw new NotFoundError("Enquiry not found.");
 
-    const existingRows = await db
-      .select()
-      .from(enquiries)
-      .where(and(eq(enquiries.id, id), isNull(enquiries.deletedAt)))
-      .limit(1);
-    const existing = existingRows[0];
-    if (!existing) throw new NotFoundError("Enquiry not found.");
-    if (existing.version !== input.version) {
-      throw new ConflictError("Enquiry was modified by another agent.");
-    }
+      assertEnquiryAccess(staff, detail.enquiry);
+      const events = await listOutboxEventsByEnquiryId(db, id);
+      return ok(c, events, 200, undefined, "no-store");
+    },
+  );
 
-    if (input.assignedTo) {
-      const assignee = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(
-          and(
-            eq(users.id, input.assignedTo),
-            eq(users.isActive, 1),
-            isNull(users.deletedAt),
-          ),
-        )
-        .limit(1);
-      if (!assignee[0]) {
-        throw new NotFoundError("Assigned staff user not found or inactive.");
-      }
-    }
+  router.patch(
+    "/:id",
+    requirePermission("enquiries:write"),
+    bodyLimitMiddleware(16 * 1024),
+    rateLimitMiddleware({
+      bucket: "admin-write",
+      bindingName: "RL_ADMIN_WRITE",
+      maxRequests: 60,
+      windowSeconds: 60,
+    }),
+    async (c) => {
+      const id = uuidSchema.parse(c.req.param("id"));
+      const input = adminUpdateEnquirySchema.parse(await c.req.json());
+      const staff = c.get("staff")!;
+      const updated = await updateEnquiryAdminService(c.env, staff, id, input);
 
-    const now = Math.floor(Date.now() / 1000);
-    const updated = await db
-      .update(enquiries)
-      .set({
-        status: input.status ?? existing.status,
-        assignedTo:
-          input.assignedTo === undefined
-            ? existing.assignedTo
-            : input.assignedTo,
-        version: existing.version + 1,
-        updatedAt: now,
-      })
-      .where(and(eq(enquiries.id, id), eq(enquiries.version, input.version)))
-      .returning({
-        id: enquiries.id,
-        status: enquiries.status,
-        assignedTo: enquiries.assignedTo,
-        version: enquiries.version,
+      await recordAudit(c, createDb(c.env.DB), {
+        action: "enquiry.update",
+        resourceType: "enquiry",
+        resourceId: id,
+        changes: {
+          status: updated.status,
+          assignedTo: updated.assignedTo,
+        },
       });
 
-    if (!updated[0]) throw new ConflictError("Concurrent enquiry update.");
+      return ok(c, updated, 200, undefined, "no-store");
+    },
+  );
 
-    await recordAudit(c, db, {
-      action: "enquiry.update",
-      resourceType: "enquiry",
-      resourceId: id,
-      changes: {
-        status: updated[0].status,
-        assignedTo: updated[0].assignedTo,
-      },
-    });
+  router.post(
+    "/:id/notes",
+    requirePermission("enquiries:write"),
+    bodyLimitMiddleware(16 * 1024),
+    rateLimitMiddleware({
+      bucket: "admin-write",
+      bindingName: "RL_ADMIN_WRITE",
+      maxRequests: 60,
+      windowSeconds: 60,
+    }),
+    async (c) => {
+      const id = uuidSchema.parse(c.req.param("id"));
+      const input = noteCreateSchema.parse(await c.req.json());
+      const staff = c.get("staff")!;
+      const created = await addEnquiryNoteService(c.env, staff, id, input.note);
 
-    return ok(c, updated[0], 200, undefined, "no-store");
-  });
+      await recordAudit(c, createDb(c.env.DB), {
+        action: "enquiry.note.create",
+        resourceType: "enquiry_note",
+        resourceId: created.id,
+        changes: { enquiryId: id },
+      });
 
-  router.post("/:id/notes", requirePermission("enquiries:write"), async (c) => {
-    const id = uuidSchema.parse(c.req.param("id"));
-    const input = noteCreateSchema.parse(await c.req.json());
-    const db = createDb(c.env.DB);
-    const staff = c.get("staff")!;
-
-    const exists = await db
-      .select({ id: enquiries.id })
-      .from(enquiries)
-      .where(and(eq(enquiries.id, id), isNull(enquiries.deletedAt)))
-      .limit(1);
-    if (!exists[0]) throw new NotFoundError("Enquiry not found.");
-
-    const noteId = crypto.randomUUID();
-    const now = Math.floor(Date.now() / 1000);
-    await db.insert(enquiryNotes).values({
-      id: noteId,
-      enquiryId: id,
-      authorId: staff.id,
-      note: input.note,
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    await recordAudit(c, db, {
-      action: "enquiry.note.create",
-      resourceType: "enquiry_note",
-      resourceId: noteId,
-      changes: { enquiryId: id },
-    });
-
-    return ok(
-      c,
-      { id: noteId, enquiryId: id, note: input.note, createdAt: now },
-      201,
-      undefined,
-      "no-store",
-    );
-  });
+      return ok(c, created, 201, undefined, "no-store");
+    },
+  );
 
   return router;
 }

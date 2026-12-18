@@ -4,11 +4,13 @@ import { apiRequest, hasBackendConnection } from "./api.server";
 
 export const getPublicConfig = cache(async () => {
   const fallback = {
-    whatsappNumber: process.env.WHATSAPP_NUMBER || "",
-    siteUrl: process.env.SITE_URL || "",
-    mediaOrigin: process.env.MEDIA_ORIGIN || "",
+    whatsappNumber: "",
+    siteUrl: "",
+    mediaOrigin: "",
     agencyName: "Solace Tours and Travels",
     bookingNotice: "",
+    turnstileSiteKey: "",
+    turnstileRequired: false,
   };
 
   try {
@@ -24,6 +26,11 @@ export const getPublicConfig = cache(async () => {
       mediaOrigin: remote?.mediaOrigin || fallback.mediaOrigin,
       agencyName: remote?.agencyName || fallback.agencyName,
       bookingNotice: remote?.bookingNotice || fallback.bookingNotice,
+      turnstileSiteKey:
+        typeof remote?.turnstileSiteKey === "string"
+          ? remote.turnstileSiteKey
+          : "",
+      turnstileRequired: Boolean(remote?.turnstileRequired),
     };
   } catch {
     return fallback;

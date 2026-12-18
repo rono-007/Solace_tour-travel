@@ -1,5 +1,5 @@
 import type { MiddlewareHandler } from "hono";
-import { parseAllowedOrigins } from "../config/env";
+import { isNonDevEnvironment, parseAllowedOrigins } from "../config/env";
 import type { AppEnv } from "../types/env";
 import { fail } from "../utils/response";
 
@@ -8,15 +8,17 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 export const corsMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
   const origin = c.req.header("Origin")?.replace(/\/$/, "");
   const allowed = parseAllowedOrigins(c.env);
+  const restrictedEnv = isNonDevEnvironment(c.env);
 
   c.header("Vary", "Origin");
 
   if (origin) {
-    const isAllowed = allowed.has(origin) || allowed.has("*");
-    if (!isAllowed && !SAFE_METHODS.has(c.req.method)) {
-      return fail(c, 403, "FORBIDDEN_ORIGIN", "Request origin is not allowed.");
-    }
-    if (isAllowed) {
+    const isAllowed = allowed.has(origin) && (!restrictedEnv || origin.startsWith("https://"));
+    if (!isAllowed) {
+      if (!SAFE_METHODS.has(c.req.method) || c.req.method === "OPTIONS") {
+        return fail(c, 403, "FORBIDDEN_ORIGIN", "Request origin is not allowed.");
+      }
+    } else {
       c.header("Access-Control-Allow-Origin", origin);
       c.header("Access-Control-Allow-Credentials", "true");
       c.header(

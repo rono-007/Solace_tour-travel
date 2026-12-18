@@ -21,7 +21,7 @@ export default {
   images: {
     localPatterns: [
       { pathname: "/assets/**", search: "" },
-      { pathname: "/api/v1/media/**", search: "" },
+      { pathname: "/api/v1/media/**" },
     ],
     remotePatterns,
   },
