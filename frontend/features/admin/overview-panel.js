@@ -42,21 +42,37 @@ export default function OverviewPanel({ staff }) {
     };
   }, []);
 
-  if (loading) return <div className={styles.card}>Loading overview metrics...</div>;
+  if (loading) return <div className={styles.card}>Loading overview...</div>;
 
   const tourTotals = overview?.tours || {};
   const enquiryTotals = overview?.enquiries || {};
   const unpublishedCms = cmsDocs.filter((d) => d.hasUnpublishedChanges).length;
+  const analyticsEntries = Object.entries(analytics?.byEventType || {});
 
   return (
     <div className={styles.formGrid}>
       <div className={styles.panelHeader}>
         <div>
-          <h1>Overview</h1>
+          <h1>Welcome back{staff?.name ? `, ${staff.name.split(" ")[0]}` : ""}</h1>
           <p className={styles.panelSub}>
-            Catalogue health, staged CMS drafts, enquiry pipeline, and quick links.
+            Overview of published tours, staged drafts, and customer enquiries.
           </p>
         </div>
+        {perms.has("cms:read") && (
+          <div className={styles.btnRow}>
+            <Link href="/admin/pages" className={styles.btnSecondary}>
+              Edit Pages
+            </Link>
+            <Link href="/admin/seo" className={styles.btnSecondary}>
+              SEO Studio
+            </Link>
+            {perms.has("tours:read") && (
+              <Link href="/admin/tours" className={styles.btnPrimary}>
+                Manage Tours
+              </Link>
+            )}
+          </div>
+        )}
       </div>
 
       {error && <div className={styles.alertError}>{error}</div>}
@@ -65,72 +81,40 @@ export default function OverviewPanel({ staff }) {
         <div className={styles.statBox}>
           <small>Published Tours</small>
           <strong>{tourTotals.published ?? 0}</strong>
-          <small>Drafts: {tourTotals.draft ?? 0} · Total: {tourTotals.total ?? 0}</small>
+          <small>{tourTotals.draft ?? 0} drafts</small>
         </div>
         <div className={styles.statBox}>
-          <small>CMS Documents</small>
+          <small>CMS Pages & Templates</small>
           <strong>{cmsDocs.length}</strong>
-          <small>Pending staged drafts: {unpublishedCms}</small>
+          <small>{unpublishedCms} pending publish</small>
         </div>
         <div className={styles.statBox}>
-          <small>Active Enquiries</small>
+          <small>Enquiries</small>
           <strong>{enquiryTotals.total ?? 0}</strong>
-          <small>New: {enquiryTotals.new ?? 0}</small>
+          <small>{enquiryTotals.new ?? 0} new</small>
         </div>
         <div className={styles.statBox}>
-          <small>Outbox Queue</small>
+          <small>Email Outbox</small>
           <strong>{overview?.outbox?.pending ?? 0}</strong>
-          <small>Failed: {overview?.outbox?.failed ?? 0}</small>
+          <small>{overview?.outbox?.failed ?? 0} failed</small>
         </div>
       </div>
 
-      {analytics && (
+      {analyticsEntries.length > 0 && (
         <div className={styles.card}>
-          <h2>Analytics Summary (Last 30 Days)</h2>
+          <div className={styles.panelHeader} style={{ marginBottom: 14 }}>
+            <h2 style={{ margin: 0 }}>Last 30 Days</h2>
+          </div>
           <div className={styles.statGrid}>
-            {Object.entries(analytics.byEventType || {}).map(([eventType, count]) => (
-              <div key={eventType} className={styles.statBox}>
-                <small>{eventType}</small>
+            {analyticsEntries.map(([eventType, count]) => (
+              <div key={eventType} className={styles.miniMetric}>
+                <small>{eventType.replace(/_/g, " ")}</small>
                 <strong>{count}</strong>
               </div>
             ))}
           </div>
         </div>
       )}
-
-      <div className={styles.card}>
-        <h2>Quick Actions</h2>
-        <div className={styles.btnRow}>
-          {perms.has("tours:read") && (
-            <Link href="/admin/tours" className={styles.btnPrimary}>
-              Manage Tours
-            </Link>
-          )}
-          {perms.has("cms:read") && (
-            <>
-              <Link href="/admin/pages" className={styles.btnSecondary}>
-                Edit Pages & Sections
-              </Link>
-              <Link href="/admin/templates" className={styles.btnSecondary}>
-                Page Templates
-              </Link>
-              <Link href="/admin/appearance" className={styles.btnSecondary}>
-                Header, Footer & Branding
-              </Link>
-            </>
-          )}
-          {perms.has("media:read") && (
-            <Link href="/admin/media" className={styles.btnSecondary}>
-              Media Library
-            </Link>
-          )}
-          {perms.has("enquiries:read") && (
-            <Link href="/admin/enquiries" className={styles.btnSecondary}>
-              Enquiries
-            </Link>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

@@ -180,8 +180,14 @@ export default function SettingsPanel({ staff }) {
                   className={styles.input}
                   required
                   value={editVal}
+                  placeholder={editKey === "whatsapp_number" ? "917044449991 (country code + number, no +)" : ""}
                   onChange={(e) => setEditVal(e.target.value)}
                 />
+                {editKey === "whatsapp_number" && (
+                  <small className={styles.panelSub}>
+                    Include the country code with no + or spaces (for India, prefix with 91, e.g. 917044449991).
+                  </small>
+                )}
               </label>
               <label className={styles.checkboxRow}>
                 <input

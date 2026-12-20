@@ -6,19 +6,35 @@ import { useState } from "react";
 import { adminApi } from "./admin-api";
 import styles from "./admin.module.css";
 
-const NAV_ITEMS = [
-  { href: "/admin", label: "Overview", exact: true, perm: null },
-  { href: "/admin/tours", label: "Tours", perm: "tours:read" },
-  { href: "/admin/destinations", label: "Destinations & Categories", perm: "destinations:read" },
-  { href: "/admin/pages", label: "Pages", perm: "cms:read" },
-  { href: "/admin/templates", label: "Page Templates", perm: "cms:read" },
-  { href: "/admin/appearance", label: "Appearance & Copy", perm: "cms:read" },
-  { href: "/admin/media", label: "Media Library", perm: "media:read" },
-  { href: "/admin/enquiries", label: "Enquiries", perm: "enquiries:read" },
-  { href: "/admin/promotions", label: "Promotions", perm: "promotions:read" },
-  { href: "/admin/users", label: "Staff Users", perm: "users:read" },
-  { href: "/admin/audit-logs", label: "Audit Logs", perm: "audit:read" },
-  { href: "/admin/settings", label: "Settings & Redirects", perm: null },
+const NAV_GROUPS = [
+  {
+    label: "Workspace",
+    items: [
+      { href: "/admin", label: "Overview", exact: true, perm: null },
+      { href: "/admin/pages", label: "Pages", perm: "cms:read" },
+      { href: "/admin/tours", label: "Tours", perm: "tours:read" },
+      { href: "/admin/destinations", label: "Destinations", perm: "destinations:read" },
+    ],
+  },
+  {
+    label: "Growth & Brand",
+    items: [
+      { href: "/admin/seo", label: "SEO", perm: "cms:read" },
+      { href: "/admin/appearance", label: "Appearance", perm: "cms:read" },
+      { href: "/admin/templates", label: "Templates", perm: "cms:read" },
+      { href: "/admin/media", label: "Media", perm: "media:read" },
+      { href: "/admin/promotions", label: "Promotions", perm: "promotions:read" },
+    ],
+  },
+  {
+    label: "Operations",
+    items: [
+      { href: "/admin/enquiries", label: "Enquiries", perm: "enquiries:read" },
+      { href: "/admin/users", label: "Staff Users", perm: "users:read" },
+      { href: "/admin/audit-logs", label: "Audit Logs", perm: "audit:read" },
+      { href: "/admin/settings", label: "Settings", perm: null },
+    ],
+  },
 ];
 
 export default function AdminShell({ staff, children }) {
@@ -27,7 +43,6 @@ export default function AdminShell({ staff, children }) {
   const [loggingOut, setLoggingOut] = useState(false);
 
   const perms = new Set(staff?.permissions || []);
-  const visibleNav = NAV_ITEMS.filter((item) => !item.perm || perms.has(item.perm));
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -50,77 +65,88 @@ export default function AdminShell({ staff, children }) {
             <img src="/assets/icons/logo.webp" alt="" />
             <div>
               <strong>Solace Studio</strong>
-              <small>Content & Operations CMS</small>
+              <small>CMS & Operations</small>
             </div>
           </div>
 
-          <nav className={styles.navList} aria-label="Admin navigation">
-            {visibleNav.map((item) => {
-              const active = item.exact
-                ? pathname === item.href
-                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          <nav className={styles.navGroups} aria-label="Admin navigation">
+            {NAV_GROUPS.map((group) => {
+              const items = group.items.filter(
+                (item) => !item.perm || perms.has(item.perm),
+              );
+              if (!items.length) return null;
               return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={
-                    active ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
-                  }
-                >
-                  <span>{item.label}</span>
-                </Link>
+                <div key={group.label} className={styles.navGroup}>
+                  <div className={styles.navGroupLabel}>{group.label}</div>
+                  <div className={styles.navList}>
+                    {items.map((item) => {
+                      const active = item.exact
+                        ? pathname === item.href
+                        : pathname === item.href ||
+                          pathname.startsWith(`${item.href}/`);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          className={
+                            active
+                              ? `${styles.navLink} ${styles.navLinkActive}`
+                              : styles.navLink
+                          }
+                        >
+                          <span>{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
               );
             })}
           </nav>
 
           <div className={styles.sidebarFoot}>
-            <div>
+            <div className={styles.staffBadge}>
               <strong>{staff?.name || "Staff"}</strong>
               <div>{staff?.email}</div>
-              <div>Role: {staff?.canonicalRole || staff?.role}</div>
             </div>
-            <div className={styles.btnRow}>
-              <a
-                href="/"
-                target="_blank"
-                rel="noreferrer"
-                className={styles.btnSecondary}
-                style={{ width: "100%" }}
-              >
-                Open Public Site ↗
-              </a>
-              <button
-                type="button"
-                className={styles.btnDanger}
-                style={{ width: "100%" }}
-                disabled={loggingOut}
-                onClick={handleLogout}
-              >
-                {loggingOut ? "Signing out..." : "Sign out"}
-              </button>
-            </div>
+            <button
+              type="button"
+              className={styles.sidebarSignOut}
+              disabled={loggingOut}
+              onClick={handleLogout}
+            >
+              {loggingOut ? "Signing out..." : "Sign out"}
+            </button>
           </div>
         </aside>
 
         <div className={styles.mainArea}>
           {staff?.authMethod === "auth-bypass" && (
             <div className={styles.bypassBanner} role="status">
-              Development/Staging notice: ADMIN_AUTH_ENABLED is currently set to false on the backend Worker. Enable ADMIN_AUTH_ENABLED=&quot;true&quot; for enforcing staff sign-in.
+              Development notice: ADMIN_AUTH_ENABLED is currently set to false on the backend Worker.
             </div>
           )}
           <header className={styles.topbar}>
-            <div className={styles.topbarTitle}>Solace Tours & Travels — Admin Control</div>
+            <div className={styles.topbarTitle}>Solace Studio</div>
             <div className={styles.topbarRight}>
               <span className={styles.badge}>
                 {staff?.canonicalRole || staff?.role}
               </span>
+              <a
+                href="/"
+                target="_blank"
+                rel="noreferrer"
+                className={styles.btnGhost}
+              >
+                Live Site ↗
+              </a>
               <a
                 href="/api/admin/preview?path=/"
                 target="_blank"
                 rel="noreferrer"
                 className={styles.btnSecondary}
               >
-                Draft Preview Mode ↗
+                Draft Preview
               </a>
             </div>
           </header>
