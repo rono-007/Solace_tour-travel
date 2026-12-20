@@ -192,6 +192,30 @@ export default function PagesPanel({ staff }) {
     }
   }
 
+  async function handleOpenDraftPreview() {
+    if (!doc) return;
+    if (!dirty || !canWrite) {
+      window.open(previewUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    const previewWin = window.open("about:blank", "_blank");
+    const saved = await saveDraft();
+    if (!saved) {
+      previewWin?.close();
+      return;
+    }
+    const targetSlug = saved.draftSlug || saved.slug || activePreviewSlug;
+    const nextPreviewUrl =
+      targetSlug === "home"
+        ? "/api/admin/preview?path=/"
+        : `/api/admin/preview?path=${encodeURIComponent(`/${targetSlug}`)}`;
+    if (previewWin) {
+      previewWin.location.href = nextPreviewUrl;
+    } else {
+      window.location.href = nextPreviewUrl;
+    }
+  }
+
   async function executeRestoreRevision(revisionId) {
     if (!doc) return;
     setBusy(true);
@@ -681,14 +705,14 @@ export default function PagesPanel({ staff }) {
                   </small>
                 </div>
                 <div className={styles.btnRow}>
-                  <a
-                    href={previewUrl}
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    type="button"
                     className={styles.btnSecondary}
+                    disabled={busy || Boolean(editSlugConflict)}
+                    onClick={handleOpenDraftPreview}
                   >
-                    Draft Preview ↗
-                  </a>
+                    {dirty && canWrite ? "Save & Preview ↗" : "Draft Preview ↗"}
+                  </button>
                   {canWrite && (
                     <button
                       type="button"
@@ -914,11 +938,18 @@ export default function PagesPanel({ staff }) {
             {previewMode === "site" && (
               <button
                 type="button"
-                className={styles.btnSecondary}
+                className={dirty && canWrite ? styles.btnPrimary : styles.btnSecondary}
                 style={{ padding: "5px 10px", fontSize: 12 }}
-                onClick={() => setPreviewRefreshKey((k) => k + 1)}
+                disabled={busy || Boolean(dirty && editSlugConflict)}
+                onClick={async () => {
+                  if (dirty && canWrite) {
+                    await saveDraft();
+                  } else {
+                    setPreviewRefreshKey((k) => k + 1);
+                  }
+                }}
               >
-                Refresh
+                {dirty && canWrite ? "Save & Refresh" : "Refresh"}
               </button>
             )}
             {["desktop", "tablet", "mobile"].map((mode) => (
