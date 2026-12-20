@@ -1,0 +1,7 @@
+.group { margin-block: clamp(2.5rem, 6vw, 5rem); }
+.group h2 {
+  margin: 0 0 1.25rem;
+  font-size: clamp(1.8rem, 4vw, 3.2rem);
+  line-height: 1.1;
+}
+.group h2 a:hover, .guides { text-decoration: underline; text-underline-offset: .18em; }

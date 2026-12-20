@@ -1,0 +1,22 @@
+.article {
+  max-width: 72ch;
+}
+.article section {
+  margin-block: 2.25rem;
+}
+.article section h2 {
+  margin: 0 0 .6rem;
+  font-size: clamp(1.6rem, 3vw, 2.4rem);
+  line-height: 1.15;
+  letter-spacing: -.035em;
+}
+.article section p {
+  margin: 0;
+  line-height: 1.75;
+}
+.tripLink {
+  display: inline-block;
+  padding-block: .75rem;
+  text-decoration: underline;
+  text-underline-offset: .25em;
+}

@@ -5,7 +5,7 @@ import { apiRequest, hasBackendConnection } from "./api.server";
 export const getPublicConfig = cache(async () => {
   const fallback = {
     whatsappNumber: "",
-    siteUrl: "",
+    siteUrl: process.env.SITE_URL || "https://solacetour.in",
     mediaOrigin: "",
     agencyName: "Solace Tours and Travels",
     bookingNotice: "",

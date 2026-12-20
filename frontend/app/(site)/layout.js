@@ -6,6 +6,11 @@ import { getTypes } from "../../features/tours/catalogue.server";
 import { getPublicConfig } from "../../lib/config.server";
 import { getPublicSiteCms } from "../../features/cms/cms.server";
 
+export async function generateMetadata() {
+  const { siteUrl } = await getPublicConfig();
+  return { metadataBase: new URL(siteUrl) };
+}
+
 export default async function SiteLayout({ children }) {
   let types = [];
   let number = "";

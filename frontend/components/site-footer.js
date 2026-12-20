@@ -69,6 +69,8 @@ export default function SiteFooter({ types = [], number = "", year, appearance }
         <div className="footer-col">
           <h3>Journeys</h3>
           <ul>
+            <li><Link href="/tours">All tour packages</Link></li>
+            <li><Link href="/travel-guides">Travel guides</Link></li>
             {types.map((t) => (
               <li key={t.slug}>
                 <Link href={`/tours/${t.slug}`}>{t.label}</Link>

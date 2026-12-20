@@ -21,7 +21,7 @@ async function fetchJsonSafe(path, options = {}) {
   return payload?.data ?? null;
 }
 
-export async function getPublicSiteCms() {
+export async function getPublicSiteCms({ requirePages = false } = {}) {
   const hasBackend = await hasBackendConnection();
   if (!hasBackend || isLocalCatalogueMode()) {
     return {
@@ -42,6 +42,9 @@ export async function getPublicSiteCms() {
     const data = await fetchJsonSafe("/cms/site", {
       next: { revalidate: 60, tags: ["cms", "site-config"] },
     });
+    if (requirePages && !Array.isArray(data?.pages)) {
+      throw new Error("Published CMS page list is unavailable.");
+    }
     return (
       data || {
         appearance: FALLBACK_APPEARANCE,
@@ -50,7 +53,8 @@ export async function getPublicSiteCms() {
         pages: [],
       }
     );
-  } catch {
+  } catch (error) {
+    if (requirePages) throw error;
     // Only appearance layout metadata degrades gracefully without fabricating tour records
     return {
       appearance: FALLBACK_APPEARANCE,
