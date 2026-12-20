@@ -93,7 +93,8 @@
         "AWS_REGION": "ap-southeast-1",
         "S3_BUCKET": "uploads",
         "MEDIA_KEY_PREFIX": "prod",
-        "ADMIN_AUTH_ENABLED": "true"
+        "ADMIN_AUTH_ENABLED": "true",
+        "ALLOWED_ORIGINS": "https://solacetour.in,https://www.solacetour.in,https://admin.solacetour.in"
         // Mandatory before serving production traffic (fail closed if unset):
         // ALLOWED_ORIGINS, CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD, AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY.
       },
