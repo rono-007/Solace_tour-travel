@@ -76,7 +76,7 @@ export async function getPublicCmsPage(slug) {
       headers: cookieHeader ? { cookie: cookieHeader } : {},
     }).catch(() => null);
     const match = Array.isArray(docs)
-      ? docs.find((d) => d.slug === slug)
+      ? docs.find((d) => d.draftSlug === slug || d.slug === slug)
       : null;
     if (match) {
       const previewDoc = await fetchJsonSafe(

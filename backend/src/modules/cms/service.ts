@@ -24,7 +24,7 @@ import {
   formatPublicCmsDocument,
 } from "./mapper";
 import {
-  archiveCmsDocumentVersioned,
+  archiveCmsDocumentAtomic,
   createCmsDocumentWithInitialRevisionAtomic,
   deleteRedirectRow,
   findCmsDocumentById,
@@ -38,7 +38,7 @@ import {
   listCmsRevisionsForDocument,
   listPublishedCmsDocuments,
   listRedirects,
-  publishCmsDocumentVersioned,
+  publishCmsDocumentAtomic,
   saveCmsDraftRevisionAtomic,
   upsertRedirectRow,
 } from "./repository";
@@ -296,8 +296,10 @@ export async function previewAdminCmsDocumentService(
     id: doc.id,
     kind: doc.kind,
     key: doc.key,
-    slug: doc.slug,
-    title: doc.title,
+    slug: rev.slug || doc.slug,
+    title: rev.title || doc.title,
+    liveSlug: doc.slug,
+    liveTitle: doc.title,
     status: doc.status,
     revisionId: rev.id,
     revisionNumber: rev.revisionNumber,
@@ -427,6 +429,15 @@ export async function updateAdminCmsDocumentDraftService(
     if (conflict && conflict.id !== doc.id) {
       throw new ConflictError("Another page already uses this slug.");
     }
+    // Check if another unpublished/staged draft claims this slug
+    const allPages = await listCmsDocuments(db, { kind: "page" });
+    const otherDraftRevIds = allPages
+      .filter((p) => p.id !== doc.id && p.draftRevisionId)
+      .map((p) => p.draftRevisionId!);
+    const otherDraftRevs = await findCmsRevisionsByIds(db, otherDraftRevIds);
+    if (otherDraftRevs.some((r) => r.slug === input.slug)) {
+      throw new ConflictError("Another staged page draft already uses this slug.");
+    }
     nextSlug = input.slug;
     nextKey = candidateKey;
   }
@@ -449,28 +460,21 @@ export async function updateAdminCmsDocumentDraftService(
     mediaRefs.map((r) => r.mediaId),
   );
 
-  const now = Math.floor(Date.now() / 1000);
-  if (
-    nextSlug !== doc.slug &&
+  // Pre-validate redirect loop before saving draft intent, without writing any live redirect yet.
+  const willRedirectOnPublish =
+    kind === "page" &&
     doc.status === "published" &&
-    input.createRedirectOnSlugChange
-  ) {
-    const fromPath = `/${doc.slug}`;
-    const toPath = `/${nextSlug}`;
-    await assertNoRedirectLoop(db, fromPath, toPath);
-    await upsertRedirectRow(db, {
-      id: crypto.randomUUID(),
-      fromPath,
-      toPath,
-      statusCode: 301,
-      isActive: 1,
-      createdBy: staff.id,
-      now,
-    });
+    nextSlug !== doc.slug &&
+    Boolean(input.createRedirectOnSlugChange);
+  if (willRedirectOnPublish) {
+    await assertNoRedirectLoop(db, `/${doc.slug}`, `/${nextSlug}`);
   }
 
+  const now = Math.floor(Date.now() / 1000);
   const revisionId = crypto.randomUUID();
   const revisionNumber = await getNextCmsRevisionNumber(db, doc.id);
+  const canSyncUnpublishedIdentity =
+    doc.publishedRevisionId === null && doc.status === "draft";
 
   const saved = await saveCmsDraftRevisionAtomic(c.env.DB, {
     docId: doc.id,
@@ -478,9 +482,11 @@ export async function updateAdminCmsDocumentDraftService(
     revisionId,
     revisionNumber,
     schemaVersion: validatedContent.schemaVersion,
-    title: input.title,
-    slug: nextSlug,
-    key: nextKey,
+    draftTitle: input.title,
+    draftSlug: nextSlug,
+    createRedirectOnSlugChange: Boolean(input.createRedirectOnSlugChange),
+    updateDocIdentity: canSyncUnpublishedIdentity,
+    docKey: nextKey,
     contentJson: JSON.stringify(validatedContent),
     seoJson: JSON.stringify(validatedSeo),
     summary: input.summary,
@@ -498,7 +504,8 @@ export async function updateAdminCmsDocumentDraftService(
     resourceType: "cms_document",
     resourceId: doc.id,
     changes: {
-      key: nextKey,
+      key: doc.key,
+      draftSlug: nextSlug,
       revisionNumber,
       version: input.version + 1,
     },
@@ -547,6 +554,25 @@ export async function publishAdminCmsDocumentService(
   validateContentByKind(kind, contentObj);
   cmsSeoSchema.parse(seoObj);
 
+  const targetTitle = rev.title || doc.title;
+  const targetSlug = rev.slug || doc.slug;
+  const targetKey = kind === "page" ? `page:${targetSlug}` : doc.key;
+
+  if (targetSlug !== doc.slug) {
+    if (kind !== "page" || BUILTIN_PAGE_SLUGS.has(doc.slug)) {
+      throw new ValidationError(
+        "The slug of built-in system pages, templates, or global appearance cannot be changed.",
+      );
+    }
+    if (RESERVED_CMS_PAGE_SLUGS.has(targetSlug)) {
+      throw new ValidationError("This slug is reserved by the application.");
+    }
+    const conflict = await findCmsDocumentByKey(db, targetKey);
+    if (conflict && conflict.id !== doc.id) {
+      throw new ConflictError("Another live page already uses this slug.");
+    }
+  }
+
   const refs = extractMediaReferencesFromJson(
     { content: contentObj, seo: seoObj },
     "doc",
@@ -556,11 +582,42 @@ export async function publishAdminCmsDocumentService(
     refs.map((r) => r.mediaId),
   );
 
+  let redirectPlan: {
+    id: string;
+    fromPath: string;
+    toPath: string;
+    statusCode: number;
+    createdBy: string | null;
+  } | null = null;
+
+  if (
+    kind === "page" &&
+    doc.status === "published" &&
+    targetSlug !== doc.slug &&
+    rev.createRedirectOnSlugChange === 1
+  ) {
+    const fromPath = `/${doc.slug}`;
+    const toPath = `/${targetSlug}`;
+    await assertNoRedirectLoop(db, fromPath, toPath);
+    redirectPlan = {
+      id: crypto.randomUUID(),
+      fromPath,
+      toPath,
+      statusCode: 301,
+      createdBy: staff.id,
+    };
+  }
+
   const now = Math.floor(Date.now() / 1000);
-  const okPublish = await publishCmsDocumentVersioned(db, {
+  const okPublish = await publishCmsDocumentAtomic(c.env.DB, {
     docId: doc.id,
     expectedVersion: input.version,
     revisionId: rev.id,
+    targetTitle,
+    targetSlug,
+    targetKey,
+    mediaRefs: refs,
+    redirect: redirectPlan,
     now,
   });
   if (!okPublish) throw new ConflictError("Concurrent publish conflict.");
@@ -570,7 +627,9 @@ export async function publishAdminCmsDocumentService(
     resourceType: "cms_document",
     resourceId: doc.id,
     changes: {
-      key: doc.key,
+      key: targetKey,
+      previousKey: doc.key,
+      redirectCreated: redirectPlan ? `${redirectPlan.fromPath}->${redirectPlan.toPath}` : null,
       revisionId: rev.id,
       revisionNumber: rev.revisionNumber,
     },
@@ -597,7 +656,7 @@ export async function archiveAdminCmsDocumentService(
     );
   }
   const now = Math.floor(Date.now() / 1000);
-  const archived = await archiveCmsDocumentVersioned(db, doc.id, version, now);
+  const archived = await archiveCmsDocumentAtomic(c.env.DB, doc.id, version, now);
   if (!archived) throw new ConflictError("Concurrent archive conflict.");
 
   await recordAudit(c, db, {
@@ -656,6 +715,10 @@ export async function restoreAdminCmsRevisionService(
   const newRevisionId = crypto.randomUUID();
   const nextNumber = await getNextCmsRevisionNumber(db, doc.id);
   const now = Math.floor(Date.now() / 1000);
+  const restoredTitle = sourceRev.title || doc.title;
+  const restoredSlug = sourceRev.slug || doc.slug;
+  const canSyncUnpublishedIdentity =
+    doc.publishedRevisionId === null && doc.status === "draft";
 
   const okRestore = await saveCmsDraftRevisionAtomic(c.env.DB, {
     docId: doc.id,
@@ -663,9 +726,11 @@ export async function restoreAdminCmsRevisionService(
     revisionId: newRevisionId,
     revisionNumber: nextNumber,
     schemaVersion: validatedContent.schemaVersion,
-    title: doc.title,
-    slug: doc.slug,
-    key: doc.key,
+    draftTitle: restoredTitle,
+    draftSlug: restoredSlug,
+    createRedirectOnSlugChange: Boolean(sourceRev.createRedirectOnSlugChange),
+    updateDocIdentity: canSyncUnpublishedIdentity,
+    docKey: kind === "page" ? `page:${restoredSlug}` : doc.key,
     contentJson: sourceRev.contentJson,
     seoJson: sourceRev.seoJson,
     summary:

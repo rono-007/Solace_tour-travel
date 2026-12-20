@@ -76,6 +76,7 @@ export const RESERVED_CMS_PAGE_SLUGS = new Set([
   "tours",
   "flights",
   "hotels",
+  "travel-guides",
   "sitemap",
   "sitemap.xml",
   "robots",

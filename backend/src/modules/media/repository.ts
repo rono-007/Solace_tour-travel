@@ -1,6 +1,13 @@
-import { and, desc, eq, isNull, like, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, like, or } from "drizzle-orm";
 import type { AppDatabase } from "../../database/client";
-import { cmsMediaReferences, destinations, mediaAssets, specialPackages, tourPackages } from "../../database/schema";
+import {
+  cmsDocuments,
+  cmsMediaReferences,
+  destinations,
+  mediaAssets,
+  specialPackages,
+  tourPackages,
+} from "../../database/schema";
 
 export async function findMediaById(db: AppDatabase, id: string) {
   const rows = await db
@@ -43,6 +50,15 @@ export async function listMediaAssets(
     .offset(options.offset);
 }
 
+export interface MediaReferenceDetail {
+  ownerType: string;
+  ownerId: string;
+  title: string;
+  slug: string;
+  scope: "live" | "draft";
+  fieldPath: string;
+}
+
 export async function countMediaReferences(
   db: AppDatabase,
   mediaId: string,
@@ -51,10 +67,17 @@ export async function countMediaReferences(
   packages: number;
   promotions: number;
   cmsDocuments: number;
+  inUse: boolean;
+  items: MediaReferenceDetail[];
 }> {
   const [destRefs, pkgRefs, promoRefs, cmsRefs] = await Promise.all([
     db
-      .select({ id: destinations.id })
+      .select({
+        id: destinations.id,
+        name: destinations.name,
+        slug: destinations.slug,
+        status: destinations.status,
+      })
       .from(destinations)
       .where(
         and(
@@ -63,7 +86,15 @@ export async function countMediaReferences(
         ),
       ),
     db
-      .select({ id: tourPackages.id })
+      .select({
+        id: tourPackages.id,
+        title: tourPackages.title,
+        slug: tourPackages.slug,
+        status: tourPackages.status,
+        coverImageId: tourPackages.coverImageId,
+        galleryJson: tourPackages.galleryJson,
+        draftJson: tourPackages.draftJson,
+      })
       .from(tourPackages)
       .where(
         and(
@@ -76,7 +107,11 @@ export async function countMediaReferences(
         ),
       ),
     db
-      .select({ id: specialPackages.id })
+      .select({
+        id: specialPackages.id,
+        headline: specialPackages.headline,
+        enabled: specialPackages.enabled,
+      })
       .from(specialPackages)
       .where(
         and(
@@ -85,16 +120,101 @@ export async function countMediaReferences(
         ),
       ),
     db
-      .select({ sourceId: cmsMediaReferences.sourceId })
+      .select({
+        sourceType: cmsMediaReferences.sourceType,
+        sourceId: cmsMediaReferences.sourceId,
+        fieldPath: cmsMediaReferences.fieldPath,
+        docKind: cmsDocuments.kind,
+        docTitle: cmsDocuments.title,
+        docSlug: cmsDocuments.slug,
+      })
       .from(cmsMediaReferences)
-      .where(eq(cmsMediaReferences.mediaId, mediaId)),
+      .innerJoin(cmsDocuments, eq(cmsMediaReferences.sourceId, cmsDocuments.id))
+      .where(
+        and(
+          eq(cmsMediaReferences.mediaId, mediaId),
+          inArray(cmsMediaReferences.sourceType, [
+            "document",
+            "document_draft",
+            "document_published",
+          ]),
+          isNull(cmsDocuments.deletedAt),
+        ),
+      ),
   ]);
+
+  const items: MediaReferenceDetail[] = [];
+
+  for (const d of destRefs) {
+    items.push({
+      ownerType: "destination",
+      ownerId: d.id,
+      title: d.name,
+      slug: d.slug,
+      scope: d.status === "published" ? "live" : "draft",
+      fieldPath: "coverImageId",
+    });
+  }
+
+  for (const p of pkgRefs) {
+    const inLiveFields =
+      p.coverImageId === mediaId || p.galleryJson.includes(mediaId);
+    const inDraft = Boolean(p.draftJson && p.draftJson.includes(mediaId));
+    if (inLiveFields) {
+      items.push({
+        ownerType: "tour",
+        ownerId: p.id,
+        title: p.title,
+        slug: p.slug,
+        scope: p.status === "published" ? "live" : "draft",
+        fieldPath: p.coverImageId === mediaId ? "coverImageId" : "gallery",
+      });
+    }
+    if (inDraft) {
+      items.push({
+        ownerType: "tour",
+        ownerId: p.id,
+        title: p.title,
+        slug: p.slug,
+        scope: "draft",
+        fieldPath: "draftJson",
+      });
+    }
+  }
+
+  for (const pr of promoRefs) {
+    items.push({
+      ownerType: "promotion",
+      ownerId: pr.id,
+      title: pr.headline,
+      slug: "",
+      scope: pr.enabled === 1 ? "live" : "draft",
+      fieldPath: "bannerImageId",
+    });
+  }
+
+  const distinctCmsDocs = new Set<string>();
+  for (const ref of cmsRefs) {
+    distinctCmsDocs.add(ref.sourceId);
+    items.push({
+      ownerType: `cms_${ref.docKind}`,
+      ownerId: ref.sourceId,
+      title: ref.docTitle,
+      slug: ref.docSlug,
+      scope: ref.sourceType === "document_published" ? "live" : "draft",
+      fieldPath: ref.fieldPath,
+    });
+  }
 
   return {
     destinations: destRefs.length,
     packages: pkgRefs.length,
     promotions: promoRefs.length,
-    cmsDocuments: cmsRefs.length,
+    cmsDocuments: distinctCmsDocs.size,
+    inUse:
+      destRefs.length + pkgRefs.length + promoRefs.length + distinctCmsDocs.size >
+      0,
+    items,
   };
 }
 

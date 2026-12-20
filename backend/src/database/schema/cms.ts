@@ -51,6 +51,11 @@ export const cmsRevisions = sqliteTable(
       .references(() => cmsDocuments.id, { onDelete: "cascade" }),
     revisionNumber: integer("revision_number").notNull(),
     schemaVersion: integer("schema_version").notNull().default(1),
+    title: text("title").notNull().default(""),
+    slug: text("slug").notNull().default(""),
+    createRedirectOnSlugChange: integer("create_redirect_on_slug_change")
+      .notNull()
+      .default(0),
     contentJson: text("content_json").notNull(),
     seoJson: text("seo_json").notNull().default("{}"),
     summary: text("summary").notNull().default(""),

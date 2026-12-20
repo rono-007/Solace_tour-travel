@@ -53,15 +53,39 @@ export async function adminApi(path, options = {}) {
   return json?.data ?? json;
 }
 
-export async function triggerFrontendRevalidate(path) {
+export async function triggerFrontendRevalidate(options = {}) {
+  const payload =
+    typeof options === "string"
+      ? { scope: "cms_page", path: options || "/" }
+      : {
+          scope: options?.scope,
+          path: options?.path || undefined,
+          slug: options?.slug || undefined,
+          previousSlug: options?.previousSlug || undefined,
+        };
+
   try {
-    await fetch("/api/admin/revalidate", {
+    const res = await fetch("/api/admin/revalidate", {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path: path || "/" }),
+      body: JSON.stringify(payload),
     });
-  } catch {
-    /* Non-blocking cache invalidation */
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error:
+          json?.error?.message || `Cache refresh failed (${res.status}).`,
+      };
+    }
+    return { ok: true, data: json?.data ?? json };
+  } catch (e) {
+    return {
+      ok: false,
+      status: 0,
+      error: e?.message || "Cache refresh request failed.",
+    };
   }
 }

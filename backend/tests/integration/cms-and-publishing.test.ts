@@ -1,15 +1,24 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app";
 import { clearRateLimitBucketsForTests } from "../../src/middleware/rate-limit";
 import {
   createTestBindings,
   issueStaffToken,
+  makeSyntheticPng,
   TEST_USERS,
 } from "../helpers/d1-sqlite";
 
 describe("CMS, publishing, revisions, RBAC, and media dependency protection", () => {
   const app = createApp();
   let testEnv: ReturnType<typeof createTestBindings>;
+  const s3Objects = new Map<string, { body: Uint8Array; contentType: string }>();
 
   const validSection = (heading = "Explore Tranquil Journeys") => ({
     id: "hero-sec-1",
@@ -53,7 +62,52 @@ describe("CMS, publishing, revisions, RBAC, and media dependency protection", ()
 
   beforeEach(() => {
     clearRateLimitBucketsForTests();
+    s3Objects.clear();
     testEnv = createTestBindings();
+    vi.spyOn(S3Client.prototype, "send").mockImplementation(async (command) => {
+      const cmd = command as {
+        input?: { Key?: string; Body?: Uint8Array; ContentType?: string };
+      };
+      const key = cmd.input?.Key || "";
+      if (command instanceof PutObjectCommand) {
+        s3Objects.set(key, {
+          body: new Uint8Array(cmd.input?.Body ?? new Uint8Array()),
+          contentType: cmd.input?.ContentType || "application/octet-stream",
+        });
+        return { ETag: '"mock-etag"' } as never;
+      }
+      if (command instanceof GetObjectCommand) {
+        const stored = s3Objects.get(key);
+        if (!stored) {
+          const err = new Error("NoSuchKey");
+          err.name = "NoSuchKey";
+          throw err;
+        }
+        return {
+          ContentType: stored.contentType,
+          ContentLength: stored.body.byteLength,
+          ETag: '"mock-etag"',
+          Body: { transformToByteArray: async () => stored.body },
+        } as never;
+      }
+      if (command instanceof HeadObjectCommand) {
+        if (!s3Objects.has(key)) {
+          const err = new Error("NotFound");
+          err.name = "NotFound";
+          throw err;
+        }
+        return {} as never;
+      }
+      if (command instanceof DeleteObjectCommand) {
+        s3Objects.delete(key);
+        return {} as never;
+      }
+      throw new Error("Unexpected S3 command");
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("enforces draft/publish isolation, immutable revision history, optimistic locks, and non-destructive restore", async () => {
@@ -663,5 +717,351 @@ describe("CMS, publishing, revisions, RBAC, and media dependency protection", ()
       data: { hasUnpublishedChanges: boolean };
     };
     expect(restoredTourJson.data.hasUnpublishedChanges).toBe(true);
+  });
+
+  it("preserves live page URL, title, redirect state, and live image deletion lock until draft rename + hero replacement is published", async () => {
+    const adminToken = await issueStaffToken("admin");
+
+    const uploadHero = async (alt: string) => {
+      const fd = new FormData();
+      fd.append(
+        "file",
+        new Blob([makeSyntheticPng().slice().buffer], { type: "image/png" }),
+        `${alt}.png`,
+      );
+      fd.append("folder", "tours");
+      fd.append("kind", "cover");
+      fd.append("alt", alt);
+      fd.append("status", "published");
+      const res = await app.request(
+        "/api/v1/admin/media",
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${adminToken}` },
+          body: fd,
+        },
+        testEnv.bindings,
+      );
+      expect(res.status).toBe(201);
+      const body = (await res.json()) as { data: { id: string; version: number; url: string } };
+      return body.data;
+    };
+
+    const heroA = await uploadHero("darjeeling-hero-a");
+    const heroB = await uploadHero("darjeeling-hero-b");
+
+    const pageWithHero = (heading: string, hero: { id: string; url: string }) => ({
+      schemaVersion: 1,
+      sections: [
+        {
+          ...validSection(heading),
+          props: {
+            ...validSection(heading).props,
+            backgroundImage: {
+              mediaId: hero.id,
+              url: hero.url,
+              alt: heading,
+              focalX: 0.5,
+              focalY: 0.5,
+            },
+          },
+        },
+      ],
+    });
+
+    // 1. Create and publish page at /darjeeling-guide with heroA
+    const createRes = await app.request(
+      "/api/v1/admin/cms/pages",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          slug: "darjeeling-guide",
+          title: "Darjeeling Travel Guide",
+          content: pageWithHero("Darjeeling Original Hero", heroA),
+          seo: validSeo("Darjeeling Travel Guide"),
+          summary: "Initial live page",
+        }),
+      },
+      testEnv.bindings,
+    );
+    expect(createRes.status).toBe(201);
+    const created = ((await createRes.json()) as { data: { id: string; version: number } }).data;
+
+    const pub1Res = await app.request(
+      `/api/v1/admin/cms/documents/${created.id}/publish`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ version: created.version }),
+      },
+      testEnv.bindings,
+    );
+    expect(pub1Res.status).toBe(200);
+    const published1 = ((await pub1Res.json()) as { data: { version: number } }).data;
+
+    // 2. Stage a draft renaming slug, title, and replacing heroA -> heroB
+    const draftSaveRes = await app.request(
+      `/api/v1/admin/cms/documents/${created.id}`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          version: published1.version,
+          slug: "darjeeling-tea-trails",
+          title: "Darjeeling Tea Trails",
+          createRedirectOnSlugChange: true,
+          content: pageWithHero("Darjeeling New Hero", heroB),
+          seo: validSeo("Darjeeling Tea Trails"),
+          summary: "Draft rename + hero replacement",
+        }),
+      },
+      testEnv.bindings,
+    );
+    expect(draftSaveRes.status).toBe(200);
+    const draftSaved = ((await draftSaveRes.json()) as {
+      data: { version: number; slug: string; title: string; draftSlug: string; draftTitle: string };
+    }).data;
+    expect(draftSaved.slug).toBe("darjeeling-guide");
+    expect(draftSaved.title).toBe("Darjeeling Travel Guide");
+    expect(draftSaved.draftSlug).toBe("darjeeling-tea-trails");
+    expect(draftSaved.draftTitle).toBe("Darjeeling Tea Trails");
+
+    // Public endpoints STILL serve original URL/title/hero and NO premature redirect
+    const liveBefore = await app.request("/api/v1/cms/pages/darjeeling-guide", {}, testEnv.bindings);
+    expect(liveBefore.status).toBe(200);
+    const liveBeforeText = await liveBefore.text();
+    expect(liveBeforeText).toContain("Darjeeling Travel Guide");
+    expect(liveBeforeText).toContain(heroA.url);
+    expect(liveBeforeText).not.toContain("Darjeeling Tea Trails");
+
+    const draftUrlBefore = await app.request(
+      "/api/v1/cms/pages/darjeeling-tea-trails",
+      {},
+      testEnv.bindings,
+    );
+    expect(draftUrlBefore.status).toBe(404);
+
+    const resolveBefore = await app.request(
+      "/api/v1/cms/resolve?path=/darjeeling-guide",
+      {},
+      testEnv.bindings,
+    );
+    expect(resolveBefore.status).toBe(200);
+    const resolveBeforeJson = (await resolveBefore.json()) as {
+      data: { type: string; page?: { slug: string } };
+    };
+    expect(resolveBeforeJson.data.type).toBe("page");
+    expect(resolveBeforeJson.data.page?.slug).toBe("darjeeling-guide");
+
+    // Both heroA (live revision) and heroB (draft revision) must be protected from deletion
+    const delHeroABefore = await app.request(
+      `/api/v1/admin/media/${heroA.id}`,
+      { method: "DELETE", headers: { Authorization: `Bearer ${adminToken}` } },
+      testEnv.bindings,
+    );
+    expect(delHeroABefore.status).toBe(409);
+
+    const delHeroBBefore = await app.request(
+      `/api/v1/admin/media/${heroB.id}`,
+      { method: "DELETE", headers: { Authorization: `Bearer ${adminToken}` } },
+      testEnv.bindings,
+    );
+    expect(delHeroBBefore.status).toBe(409);
+
+    const refsHeroABefore = await app.request(
+      `/api/v1/admin/media/${heroA.id}/references`,
+      { headers: { Authorization: `Bearer ${adminToken}` } },
+      testEnv.bindings,
+    );
+    const refsHeroAJson = (await refsHeroABefore.json()) as {
+      data: { inUse: boolean; items: Array<{ ownerType: string; scope: string; slug: string | null }> };
+    };
+    expect(refsHeroAJson.data.inUse).toBe(true);
+    expect(refsHeroAJson.data.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ownerType: "cms_page", scope: "live", slug: "darjeeling-guide" }),
+      ]),
+    );
+
+    const refsHeroBBefore = await app.request(
+      `/api/v1/admin/media/${heroB.id}/references`,
+      { headers: { Authorization: `Bearer ${adminToken}` } },
+      testEnv.bindings,
+    );
+    const refsHeroBJson = (await refsHeroBBefore.json()) as {
+      data: { inUse: boolean; items: Array<{ ownerType: string; scope: string; slug: string | null }> };
+    };
+    expect(refsHeroBJson.data.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ownerType: "cms_page", scope: "draft" }),
+      ]),
+    );
+
+    // 3. Publish the staged revision
+    const pub2Res = await app.request(
+      `/api/v1/admin/cms/documents/${created.id}/publish`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ version: draftSaved.version }),
+      },
+      testEnv.bindings,
+    );
+    expect(pub2Res.status).toBe(200);
+
+    // New public URL is active with heroB; old URL redirects with 301
+    const liveAfterNew = await app.request(
+      "/api/v1/cms/pages/darjeeling-tea-trails",
+      {},
+      testEnv.bindings,
+    );
+    expect(liveAfterNew.status).toBe(200);
+    const liveAfterNewText = await liveAfterNew.text();
+    expect(liveAfterNewText).toContain("Darjeeling Tea Trails");
+    expect(liveAfterNewText).toContain(heroB.url);
+
+    const resolveOldAfter = await app.request(
+      "/api/v1/cms/resolve?path=/darjeeling-guide",
+      {},
+      testEnv.bindings,
+    );
+    expect(resolveOldAfter.status).toBe(200);
+    expect(((await resolveOldAfter.json()) as { data: unknown }).data).toEqual({
+      type: "redirect",
+      toPath: "/darjeeling-tea-trails",
+      statusCode: 301,
+    });
+
+    // heroA is no longer referenced by either live or draft and can now be deleted cleanly
+    const delHeroAAfter = await app.request(
+      `/api/v1/admin/media/${heroA.id}`,
+      { method: "DELETE", headers: { Authorization: `Bearer ${adminToken}` } },
+      testEnv.bindings,
+    );
+    expect(delHeroAAfter.status).toBe(200);
+
+    // heroB remains locked because it is now live
+    const delHeroBAfter = await app.request(
+      `/api/v1/admin/media/${heroB.id}`,
+      { method: "DELETE", headers: { Authorization: `Bearer ${adminToken}` } },
+      testEnv.bindings,
+    );
+    expect(delHeroBAfter.status).toBe(409);
+  });
+
+  it("reserves travel-guides, enforces optimistic version checks on PUT /media/:id, and serves dashboard + eventsByType analytics", async () => {
+    const adminToken = await issueStaffToken("admin");
+
+    const reservedListRes = await app.request(
+      "/api/v1/admin/cms/reserved-slugs",
+      { headers: { Authorization: `Bearer ${adminToken}` } },
+      testEnv.bindings,
+    );
+    expect(reservedListRes.status).toBe(200);
+    const reservedBody = (await reservedListRes.json()) as {
+      data: { reservedSlugs: string[] };
+    };
+    expect(reservedBody.data.reservedSlugs).toContain("travel-guides");
+
+    const createReserved = await app.request(
+      "/api/v1/admin/cms/pages",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          slug: "travel-guides",
+          title: "Guides Conflict",
+          content: { schemaVersion: 1, sections: [validSection("Guides")] },
+          seo: validSeo("Guides"),
+        }),
+      },
+      testEnv.bindings,
+    );
+    expect(createReserved.status).toBe(422);
+
+    // Media upload -> replace via PUT /media/:id -> stale version 409 check
+    const fd1 = new FormData();
+    fd1.append(
+      "file",
+      new Blob([makeSyntheticPng().slice().buffer], { type: "image/png" }),
+      "v1.png",
+    );
+    fd1.append("folder", "tours");
+    fd1.append("kind", "cover");
+    fd1.append("alt", "Versioned Cover");
+    const upRes = await app.request(
+      "/api/v1/admin/media",
+      { method: "POST", headers: { Authorization: `Bearer ${adminToken}` }, body: fd1 },
+      testEnv.bindings,
+    );
+    expect(upRes.status).toBe(201);
+    const upMedia = ((await upRes.json()) as { data: { id: string; version: number } }).data;
+
+    const fd2 = new FormData();
+    fd2.append(
+      "file",
+      new Blob([makeSyntheticPng().slice().buffer], { type: "image/png" }),
+      "v2.png",
+    );
+    fd2.append("version", String(upMedia.version));
+    const repOk = await app.request(
+      `/api/v1/admin/media/${upMedia.id}`,
+      { method: "PUT", headers: { Authorization: `Bearer ${adminToken}` }, body: fd2 },
+      testEnv.bindings,
+    );
+    expect(repOk.status).toBe(200);
+    const repMedia = ((await repOk.json()) as { data: { version: number } }).data;
+    expect(repMedia.version).toBe(upMedia.version + 1);
+
+    const fdStale = new FormData();
+    fdStale.append(
+      "file",
+      new Blob([makeSyntheticPng().slice().buffer], { type: "image/png" }),
+      "v3.png",
+    );
+    fdStale.append("version", String(upMedia.version));
+    const repConflict = await app.request(
+      `/api/v1/admin/media/${upMedia.id}`,
+      { method: "PUT", headers: { Authorization: `Bearer ${adminToken}` }, body: fdStale },
+      testEnv.bindings,
+    );
+    expect(repConflict.status).toBe(409);
+
+    // Analytics dashboard and summary field alignment
+    const [dashRes, sumRes] = await Promise.all([
+      app.request(
+        "/api/v1/admin/analytics/dashboard",
+        { headers: { Authorization: `Bearer ${adminToken}` } },
+        testEnv.bindings,
+      ),
+      app.request(
+        "/api/v1/admin/analytics/summary",
+        { headers: { Authorization: `Bearer ${adminToken}` } },
+        testEnv.bindings,
+      ),
+    ]);
+    expect(dashRes.status).toBe(200);
+    expect(sumRes.status).toBe(200);
+    const dashJson = (await dashRes.json()) as { data: Record<string, number> };
+    const sumJson = (await sumRes.json()) as { data: Record<string, unknown> };
+    expect(dashJson.data).toHaveProperty("publishedDestinations");
+    expect(sumJson.data).toHaveProperty("eventsByType");
+    expect(sumJson.data).not.toHaveProperty("byEventType");
   });
 });

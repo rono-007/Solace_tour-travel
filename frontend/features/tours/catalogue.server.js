@@ -20,7 +20,7 @@ export async function isLocalCatalogueRuntime() {
 
 async function read(path) {
   try {
-    return await apiRequest(path, { next: { revalidate: 60 } });
+    return await apiRequest(path, { next: { revalidate: 60, tags: ["catalogue"] } });
   } catch (error) {
     if (error.status === 404) notFound();
     throw error;

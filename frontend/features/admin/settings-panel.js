@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import RevalidatePendingBanner from "./revalidate-banner";
 import styles from "./admin.module.css";
 
 const ALLOWLIST_KEYS = [
@@ -28,6 +29,7 @@ export default function SettingsPanel({ staff }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingRevalidate, setPendingRevalidate] = useState(null);
 
   async function loadAll() {
     setError("");
@@ -69,9 +71,16 @@ export default function SettingsPanel({ staff }) {
           description: ALLOWLIST_KEYS.find((k) => k.key === editKey)?.label || "",
         },
       });
-      await triggerFrontendRevalidate("/");
+      const revalOpts = { scope: "settings", path: "/" };
+      const reval = await triggerFrontendRevalidate(revalOpts);
       await loadAll();
-      setNotice(`Setting "${editKey}" saved and revalidated.`);
+      if (reval.ok) {
+        setPendingRevalidate(null);
+        setNotice(`Setting "${editKey}" saved and revalidated.`);
+      } else {
+        setPendingRevalidate({ options: revalOpts, error: reval.error, label: "Saved · refresh pending" });
+        setNotice(`Setting "${editKey}" saved (refresh pending).`);
+      }
     } catch (e) {
       setError(e.message || "Failed to save setting.");
     } finally {
@@ -132,6 +141,13 @@ export default function SettingsPanel({ staff }) {
 
       {error && <div className={styles.alertError}>{error}</div>}
       {notice && <div className={styles.alertSuccess}>{notice}</div>}
+      <RevalidatePendingBanner
+        pending={pendingRevalidate}
+        onResolved={() => {
+          setPendingRevalidate(null);
+          setNotice("Settings saved and site config cache refreshed.");
+        }}
+      />
 
       <div className={styles.splitLayout}>
         <div className={styles.card}>

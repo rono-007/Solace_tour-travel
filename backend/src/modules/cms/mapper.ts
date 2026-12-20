@@ -9,8 +9,8 @@ export function formatPublicCmsDocument(doc: DocRow, rev: RevRow) {
   return {
     kind: doc.kind,
     key: doc.key,
-    slug: doc.slug,
-    title: doc.title,
+    slug: rev.slug || doc.slug,
+    title: rev.title || doc.title,
     content: parseJsonSafe<Record<string, unknown>>(rev.contentJson, {}),
     seo: parseJsonSafe<Record<string, unknown>>(rev.seoJson, {}),
     publishedAt: doc.publishedAt as number | null,
@@ -36,12 +36,16 @@ export function formatAdminCmsDocumentSummary(
   draftRev?: RevRow | null,
   publishedRev?: RevRow | null,
 ) {
+  const draftSlug = draftRev?.slug || doc.slug;
+  const draftTitle = draftRev?.title || doc.title;
   return {
     id: doc.id,
     kind: doc.kind,
     key: doc.key,
     slug: doc.slug,
     title: doc.title,
+    draftSlug,
+    draftTitle,
     status: doc.status,
     version: doc.version,
     draftRevisionId: doc.draftRevisionId,
@@ -69,6 +73,9 @@ export function formatAdminCmsDocumentDetail(
           revisionId: draftRev.id,
           revisionNumber: draftRev.revisionNumber,
           schemaVersion: draftRev.schemaVersion,
+          title: draftRev.title || doc.title,
+          slug: draftRev.slug || doc.slug,
+          createRedirectOnSlugChange: Boolean(draftRev.createRedirectOnSlugChange),
           content: parseJsonSafe<Record<string, unknown>>(
             draftRev.contentJson,
             {},
@@ -83,6 +90,9 @@ export function formatAdminCmsDocumentDetail(
           revisionId: publishedRev.id,
           revisionNumber: publishedRev.revisionNumber,
           schemaVersion: publishedRev.schemaVersion,
+          title: publishedRev.title || doc.title,
+          slug: publishedRev.slug || doc.slug,
+          createRedirectOnSlugChange: Boolean(publishedRev.createRedirectOnSlugChange),
           content: parseJsonSafe<Record<string, unknown>>(
             publishedRev.contentJson,
             {},
@@ -104,6 +114,9 @@ export function formatAdminCmsRevision(rev: RevRow) {
     documentId: rev.documentId,
     revisionNumber: rev.revisionNumber,
     schemaVersion: rev.schemaVersion,
+    title: rev.title || "",
+    slug: rev.slug || "",
+    createRedirectOnSlugChange: Boolean(rev.createRedirectOnSlugChange),
     content: parseJsonSafe<Record<string, unknown>>(rev.contentJson, {}),
     seo: parseJsonSafe<Record<string, unknown>>(rev.seoJson, {}),
     summary: rev.summary,

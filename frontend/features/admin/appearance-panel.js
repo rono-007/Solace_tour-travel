@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
 import MediaPickerModal from "./media-picker";
+import RevalidatePendingBanner from "./revalidate-banner";
 import styles from "./admin.module.css";
 
 export default function AppearancePanel({ staff }) {
@@ -16,6 +17,7 @@ export default function AppearancePanel({ staff }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingRevalidate, setPendingRevalidate] = useState(null);
   const [pickerField, setPickerField] = useState(null); // "logo" | "logoText"
 
   async function loadAll() {
@@ -65,9 +67,16 @@ export default function AppearancePanel({ staff }) {
         method: "POST",
         body: { version: saved.version },
       });
-      await triggerFrontendRevalidate("/");
+      const revalOpts = { scope: "cms_appearance", path: "/" };
+      const reval = await triggerFrontendRevalidate(revalOpts);
       await loadAll();
-      setNotice(`${label} published and site navigation/copy revalidated.`);
+      if (reval.ok) {
+        setPendingRevalidate(null);
+        setNotice(`${label} published and site navigation/copy revalidated.`);
+      } else {
+        setPendingRevalidate({ options: revalOpts, error: reval.error, label: "Published · refresh pending" });
+        setNotice("Published · refresh pending");
+      }
     } catch (e) {
       setError(e.message || `Failed to save ${label}.`);
     } finally {
@@ -114,6 +123,13 @@ export default function AppearancePanel({ staff }) {
       )}
       {error && <div className={styles.alertError}>{error}</div>}
       {notice && <div className={styles.alertSuccess}>{notice}</div>}
+      <RevalidatePendingBanner
+        pending={pendingRevalidate}
+        onResolved={() => {
+          setPendingRevalidate(null);
+          setNotice("Site navigation/copy cache refreshed.");
+        }}
+      />
 
       {tab === "appearance" && appContent && (
         <div className={styles.formGrid}>

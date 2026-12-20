@@ -421,7 +421,7 @@ export function buildOpenApiDocument(primaryServerUrl?: string) {
     path: "/api/v1/admin/media/{id}",
     tags: ["Admin Media"],
     security: adminSecurity,
-    summary: "Atomically upload new image version, conditionally update D1, and queue old key cleanup",
+    summary: "Atomically upload new image version (with optimistic version check in multipart/JSON), conditionally update D1, and queue old key cleanup",
     request: { params: z.object({ id: z.string().uuid() }) },
     responses: { 200: { description: "Replaced media metadata" }, 409: { description: "Version conflict" } },
   });
@@ -550,6 +550,15 @@ export function buildOpenApiDocument(primaryServerUrl?: string) {
     security: adminSecurity,
     summary: "List CMS documents (pages, templates, global appearance, shared UI copy)",
     responses: { 200: { description: "CMS document list" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/admin/cms/reserved-slugs",
+    tags: ["Admin CMS"],
+    security: adminSecurity,
+    summary: "List system-reserved CMS page slugs (including travel-guides and built-in routes)",
+    responses: { 200: { description: "Reserved slug allowlist metadata" } },
   });
 
   registry.registerPath({

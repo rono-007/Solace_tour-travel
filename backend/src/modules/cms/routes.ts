@@ -7,8 +7,10 @@ import { NotFoundError, ValidationError } from "../../utils/errors";
 import { ok } from "../../utils/response";
 import { slugSchema, uuidSchema } from "../../validators/common";
 import {
+  BUILTIN_PAGE_SLUGS,
   cmsListQuerySchema,
   publishCmsDocumentSchema,
+  RESERVED_CMS_PAGE_SLUGS,
   restoreCmsRevisionSchema,
 } from "./schemas";
 import {
@@ -82,6 +84,19 @@ export function createAdminCmsRoutes() {
     const query = cmsListQuerySchema.parse(c.req.query());
     const items = await listAdminCmsDocumentsService(c, query);
     return ok(c, items, 200, undefined, "no-store");
+  });
+
+  router.get("/reserved-slugs", requirePermission("cms:read"), async (c) => {
+    return ok(
+      c,
+      {
+        reservedSlugs: [...RESERVED_CMS_PAGE_SLUGS].sort(),
+        builtinSlugs: [...BUILTIN_PAGE_SLUGS].sort(),
+      },
+      200,
+      undefined,
+      "no-store",
+    );
   });
 
   router.post(

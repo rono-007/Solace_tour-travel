@@ -156,13 +156,15 @@ export async function createCmsDocumentWithInitialRevisionAtomic(
       ),
     d1
       .prepare(
-        `INSERT INTO cms_revisions (id, document_id, revision_number, schema_version, content_json, seo_json, summary, created_by, created_at)
-         VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO cms_revisions (id, document_id, revision_number, schema_version, title, slug, create_redirect_on_slug_change, content_json, seo_json, summary, created_by, created_at)
+         VALUES (?, ?, 1, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
       )
       .bind(
         params.revisionId,
         params.docId,
         params.schemaVersion,
+        params.title,
+        params.slug,
         params.contentJson,
         params.seoJson,
         params.summary,
@@ -176,10 +178,20 @@ export async function createCmsDocumentWithInitialRevisionAtomic(
       d1
         .prepare(
           `INSERT OR IGNORE INTO cms_media_references (media_id, source_type, source_id, field_path, created_at)
-           VALUES (?, 'document', ?, ?, ?)`,
+           VALUES (?, 'document_draft', ?, ?, ?)`,
         )
         .bind(ref.mediaId, params.docId, ref.fieldPath, params.now),
     );
+    if (params.status === "published") {
+      stmts.push(
+        d1
+          .prepare(
+            `INSERT OR IGNORE INTO cms_media_references (media_id, source_type, source_id, field_path, created_at)
+             VALUES (?, 'document_published', ?, ?, ?)`,
+          )
+          .bind(ref.mediaId, params.docId, ref.fieldPath, params.now),
+      );
+    }
   }
 
   await d1.batch(stmts);
@@ -193,9 +205,11 @@ export async function saveCmsDraftRevisionAtomic(
     revisionId: string;
     revisionNumber: number;
     schemaVersion: number;
-    title: string;
-    slug: string;
-    key: string;
+    draftTitle: string;
+    draftSlug: string;
+    createRedirectOnSlugChange: boolean;
+    updateDocIdentity: boolean;
+    docKey: string;
     contentJson: string;
     seoJson: string;
     summary: string;
@@ -204,53 +218,38 @@ export async function saveCmsDraftRevisionAtomic(
     mediaRefs: Array<{ mediaId: string; fieldPath: string }>;
   },
 ): Promise<boolean> {
-  // Check optimistic lock before batch, then execute version-gated update + revision
-  const preCheck = await d1
-    .prepare(
-      `SELECT id FROM cms_documents WHERE id = ? AND version = ? AND deleted_at IS NULL LIMIT 1`,
-    )
-    .bind(params.docId, params.expectedVersion)
-    .first<{ id: string }>();
-
-  if (!preCheck) return false;
-
+  // Every mutation in the batch is version-gated and runs before the final version bump.
   const stmts: D1PreparedStatement[] = [
     d1
       .prepare(
-        `INSERT INTO cms_revisions (id, document_id, revision_number, schema_version, content_json, seo_json, summary, created_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO cms_revisions (id, document_id, revision_number, schema_version, title, slug, create_redirect_on_slug_change, content_json, seo_json, summary, created_by, created_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+         FROM (SELECT 1)
+         WHERE EXISTS (SELECT 1 FROM cms_documents WHERE id = ? AND version = ? AND deleted_at IS NULL)`,
       )
       .bind(
         params.revisionId,
         params.docId,
         params.revisionNumber,
         params.schemaVersion,
+        params.draftTitle,
+        params.draftSlug,
+        params.createRedirectOnSlugChange ? 1 : 0,
         params.contentJson,
         params.seoJson,
         params.summary,
         params.createdBy,
-        params.now,
-      ),
-    d1
-      .prepare(
-        `UPDATE cms_documents
-         SET title = ?, slug = ?, key = ?, draft_revision_id = ?, version = version + 1, updated_at = ?
-         WHERE id = ? AND version = ? AND deleted_at IS NULL`,
-      )
-      .bind(
-        params.title,
-        params.slug,
-        params.key,
-        params.revisionId,
         params.now,
         params.docId,
         params.expectedVersion,
       ),
     d1
       .prepare(
-        `DELETE FROM cms_media_references WHERE source_type = 'document' AND source_id = ?`,
+        `DELETE FROM cms_media_references
+         WHERE source_type = 'document_draft' AND source_id = ?
+           AND EXISTS (SELECT 1 FROM cms_documents WHERE id = ? AND version = ? AND deleted_at IS NULL)`,
       )
-      .bind(params.docId),
+      .bind(params.docId, params.docId, params.expectedVersion),
   ];
 
   for (const ref of params.mediaRefs) {
@@ -258,68 +257,198 @@ export async function saveCmsDraftRevisionAtomic(
       d1
         .prepare(
           `INSERT OR IGNORE INTO cms_media_references (media_id, source_type, source_id, field_path, created_at)
-           VALUES (?, 'document', ?, ?, ?)`,
+           SELECT ?, 'document_draft', ?, ?, ?
+           FROM (SELECT 1)
+           WHERE EXISTS (SELECT 1 FROM cms_documents WHERE id = ? AND version = ? AND deleted_at IS NULL)`,
         )
-        .bind(ref.mediaId, params.docId, ref.fieldPath, params.now),
+        .bind(
+          ref.mediaId,
+          params.docId,
+          ref.fieldPath,
+          params.now,
+          params.docId,
+          params.expectedVersion,
+        ),
+    );
+  }
+
+  // Update cms_documents last so EXISTS(... version = expectedVersion) stayed valid for earlier statements.
+  // Never overwrite live doc title/slug/key when a published revision exists.
+  if (params.updateDocIdentity) {
+    stmts.push(
+      d1
+        .prepare(
+          `UPDATE cms_documents
+           SET title = ?, slug = ?, key = ?, draft_revision_id = ?, version = version + 1, updated_at = ?
+           WHERE id = ? AND version = ? AND deleted_at IS NULL`,
+        )
+        .bind(
+          params.draftTitle,
+          params.draftSlug,
+          params.docKey,
+          params.revisionId,
+          params.now,
+          params.docId,
+          params.expectedVersion,
+        ),
+    );
+  } else {
+    stmts.push(
+      d1
+        .prepare(
+          `UPDATE cms_documents
+           SET draft_revision_id = ?, version = version + 1, updated_at = ?
+           WHERE id = ? AND version = ? AND deleted_at IS NULL`,
+        )
+        .bind(
+          params.revisionId,
+          params.now,
+          params.docId,
+          params.expectedVersion,
+        ),
     );
   }
 
   const results = await d1.batch(stmts);
-  const updateMeta = results[1]?.meta;
-  return (updateMeta?.changes ?? 0) > 0;
+  const updateResult = results[results.length - 1];
+  return (updateResult?.meta?.changes ?? 0) > 0;
 }
 
-export async function publishCmsDocumentVersioned(
-  db: AppDatabase,
+export async function publishCmsDocumentAtomic(
+  d1: D1Database,
   params: {
     docId: string;
     expectedVersion: number;
     revisionId: string;
+    targetTitle: string;
+    targetSlug: string;
+    targetKey: string;
+    mediaRefs: Array<{ mediaId: string; fieldPath: string }>;
+    redirect?: {
+      id: string;
+      fromPath: string;
+      toPath: string;
+      statusCode: number;
+      createdBy: string | null;
+    } | null;
     now: number;
   },
 ): Promise<boolean> {
-  const updated = await db
-    .update(cmsDocuments)
-    .set({
-      status: "published",
-      publishedRevisionId: params.revisionId,
-      publishedAt: params.now,
-      version: params.expectedVersion + 1,
-      updatedAt: params.now,
-    })
-    .where(
-      and(
-        eq(cmsDocuments.id, params.docId),
-        eq(cmsDocuments.version, params.expectedVersion),
-        isNull(cmsDocuments.deletedAt),
+  const stmts: D1PreparedStatement[] = [];
+
+  if (params.redirect) {
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT INTO cms_redirects (id, from_path, to_path, status_code, is_active, created_by, created_at, updated_at)
+           SELECT ?, ?, ?, ?, 1, ?, ?, ?
+           FROM (SELECT 1)
+           WHERE EXISTS (SELECT 1 FROM cms_documents WHERE id = ? AND version = ? AND deleted_at IS NULL)
+           ON CONFLICT(from_path) DO UPDATE SET
+             to_path = excluded.to_path,
+             status_code = excluded.status_code,
+             is_active = 1,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(
+          params.redirect.id,
+          params.redirect.fromPath,
+          params.redirect.toPath,
+          params.redirect.statusCode,
+          params.redirect.createdBy,
+          params.now,
+          params.now,
+          params.docId,
+          params.expectedVersion,
+        ),
+    );
+  }
+
+  stmts.push(
+    d1
+      .prepare(
+        `DELETE FROM cms_media_references
+         WHERE source_type = 'document_published' AND source_id = ?
+           AND EXISTS (SELECT 1 FROM cms_documents WHERE id = ? AND version = ? AND deleted_at IS NULL)`,
+      )
+      .bind(params.docId, params.docId, params.expectedVersion),
+  );
+
+  for (const ref of params.mediaRefs) {
+    stmts.push(
+      d1
+        .prepare(
+          `INSERT OR IGNORE INTO cms_media_references (media_id, source_type, source_id, field_path, created_at)
+           SELECT ?, 'document_published', ?, ?, ?
+           FROM (SELECT 1)
+           WHERE EXISTS (SELECT 1 FROM cms_documents WHERE id = ? AND version = ? AND deleted_at IS NULL)`,
+        )
+        .bind(
+          ref.mediaId,
+          params.docId,
+          ref.fieldPath,
+          params.now,
+          params.docId,
+          params.expectedVersion,
+        ),
+    );
+  }
+
+  stmts.push(
+    d1
+      .prepare(
+        `UPDATE cms_documents
+         SET status = 'published',
+             title = ?,
+             slug = ?,
+             key = ?,
+             published_revision_id = ?,
+             published_at = COALESCE(published_at, ?),
+             version = version + 1,
+             updated_at = ?
+         WHERE id = ? AND version = ? AND deleted_at IS NULL`,
+      )
+      .bind(
+        params.targetTitle,
+        params.targetSlug,
+        params.targetKey,
+        params.revisionId,
+        params.now,
+        params.now,
+        params.docId,
+        params.expectedVersion,
       ),
-    )
-    .returning({ id: cmsDocuments.id });
-  return updated.length > 0;
+  );
+
+  const results = await d1.batch(stmts);
+  const updateResult = results[results.length - 1];
+  return (updateResult?.meta?.changes ?? 0) > 0;
 }
 
-export async function archiveCmsDocumentVersioned(
-  db: AppDatabase,
+export async function archiveCmsDocumentAtomic(
+  d1: D1Database,
   docId: string,
   expectedVersion: number,
   now: number,
 ): Promise<boolean> {
-  const updated = await db
-    .update(cmsDocuments)
-    .set({
-      status: "archived",
-      version: expectedVersion + 1,
-      updatedAt: now,
-    })
-    .where(
-      and(
-        eq(cmsDocuments.id, docId),
-        eq(cmsDocuments.version, expectedVersion),
-        isNull(cmsDocuments.deletedAt),
-      ),
-    )
-    .returning({ id: cmsDocuments.id });
-  return updated.length > 0;
+  const results = await d1.batch([
+    d1
+      .prepare(
+        `DELETE FROM cms_media_references
+         WHERE source_type = 'document_published' AND source_id = ?
+           AND EXISTS (SELECT 1 FROM cms_documents WHERE id = ? AND version = ? AND deleted_at IS NULL)`,
+      )
+      .bind(docId, docId, expectedVersion),
+    d1
+      .prepare(
+        `UPDATE cms_documents
+         SET status = 'archived', version = version + 1, updated_at = ?
+         WHERE id = ? AND version = ? AND deleted_at IS NULL`,
+      )
+      .bind(now, docId, expectedVersion),
+  ]);
+  const updateResult = results[results.length - 1];
+  return (updateResult?.meta?.changes ?? 0) > 0;
 }
 
 export async function listRedirects(db: AppDatabase, activeOnly = false) {

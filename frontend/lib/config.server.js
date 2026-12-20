@@ -18,7 +18,7 @@ export const getPublicConfig = cache(async () => {
       return fallback;
     }
     const remote = await apiRequest("/public-config", {
-      next: { revalidate: 60 },
+      next: { revalidate: 60, tags: ["site-config"] },
     });
     return {
       whatsappNumber: remote?.whatsappNumber || fallback.whatsappNumber,

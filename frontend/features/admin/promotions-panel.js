@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
 import MediaPickerModal from "./media-picker";
+import RevalidatePendingBanner from "./revalidate-banner";
 import styles from "./admin.module.css";
 
 export default function PromotionsPanel({ staff }) {
@@ -29,6 +30,7 @@ export default function PromotionsPanel({ staff }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingRevalidate, setPendingRevalidate] = useState(null);
 
   async function loadAll() {
     setError("");
@@ -98,8 +100,14 @@ export default function PromotionsPanel({ staff }) {
         });
         setNotice("Promotion updated.");
       }
-      await triggerFrontendRevalidate("/");
+      const revalOpts = { scope: "promotions", path: "/" };
+      const reval = await triggerFrontendRevalidate(revalOpts);
       await loadAll();
+      if (reval.ok) {
+        setPendingRevalidate(null);
+      } else {
+        setPendingRevalidate({ options: revalOpts, error: reval.error, label: "Saved · refresh pending" });
+      }
     } catch (e) {
       setError(e.message || "Save failed.");
     } finally {
@@ -139,6 +147,13 @@ export default function PromotionsPanel({ staff }) {
 
       {error && <div className={styles.alertError}>{error}</div>}
       {notice && <div className={styles.alertSuccess}>{notice}</div>}
+      <RevalidatePendingBanner
+        pending={pendingRevalidate}
+        onResolved={() => {
+          setPendingRevalidate(null);
+          setNotice("Promotions cache refreshed.");
+        }}
+      />
 
       <div className={styles.splitLayout}>
         <div className={styles.card}>

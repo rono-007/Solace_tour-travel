@@ -2241,7 +2241,7 @@
             "BearerAuth": []
           }
         ],
-        "summary": "Atomically upload new image version, conditionally update D1, and queue old key cleanup",
+        "summary": "Atomically upload new image version (with optimistic version check in multipart/JSON), conditionally update D1, and queue old key cleanup",
         "parameters": [
           {
             "schema": {
@@ -2685,6 +2685,30 @@
         "responses": {
           "200": {
             "description": "CMS document list"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cms/reserved-slugs": {
+      "get": {
+        "tags": [
+          "Admin CMS"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List system-reserved CMS page slugs (including travel-guides and built-in routes)",
+        "responses": {
+          "200": {
+            "description": "Reserved slug allowlist metadata"
           }
         }
       }

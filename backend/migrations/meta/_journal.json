@@ -36,6 +36,13 @@
       "when": 1797750000000,
       "tag": "0004_cms_documents_revisions_redirects",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797765000000,
+      "tag": "0005_cms_revision_slug_title_and_ref_scope",
+      "breakpoints": true
     }
   ]
 }

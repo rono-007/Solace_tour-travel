@@ -2,14 +2,31 @@
 
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import CmsReviewModal from "./cms-review-modal";
+import LiveSectionPreview from "./live-preview";
 import MediaPickerModal from "./media-picker";
+import RevalidatePendingBanner from "./revalidate-banner";
 import SectionEditor, {
   createDefaultSection,
   SECTION_TYPE_OPTIONS,
 } from "./section-editor";
 import SeoFieldsEditor, { EMPTY_SEO } from "./seo-fields";
-import LiveSectionPreview from "./live-preview";
 import styles from "./admin.module.css";
+
+const DEFAULT_RESERVED_SLUGS = [
+  "admin",
+  "api",
+  "tours",
+  "travel-guides",
+  "enquire",
+  "sitemap.xml",
+  "robots.txt",
+  "favicon.ico",
+  "assets",
+  "_next",
+];
+
+const BUILT_IN_SLUGS = new Set(["home", "flights", "hotels"]);
 
 export default function PagesPanel({ staff }) {
   const perms = new Set(staff?.permissions || []);
@@ -17,6 +34,7 @@ export default function PagesPanel({ staff }) {
   const canPublish = perms.has("cms:publish");
 
   const [docs, setDocs] = useState([]);
+  const [reservedSlugs, setReservedSlugs] = useState(DEFAULT_RESERVED_SLUGS);
   const [previewDestinations, setPreviewDestinations] = useState([]);
   const [previewCategories, setPreviewCategories] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
@@ -24,6 +42,7 @@ export default function PagesPanel({ staff }) {
   const [revisions, setRevisions] = useState([]);
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
+  const [createRedirectOnSlugChange, setCreateRedirectOnSlugChange] = useState(true);
   const [sections, setSections] = useState([]);
   const [seo, setSeo] = useState({ ...EMPTY_SEO });
   const [summary, setSummary] = useState("");
@@ -38,7 +57,30 @@ export default function PagesPanel({ staff }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingRevalidate, setPendingRevalidate] = useState(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null);
   const [mediaCallback, setMediaCallback] = useState(null);
+
+  function getSlugConflict(candidateSlug, excludeDocId = null) {
+    const clean = (candidateSlug || "").trim().toLowerCase();
+    if (!clean) return "Slug is required.";
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(clean)) {
+      return "Use lowercase letters, numbers, and single hyphens only.";
+    }
+    if (reservedSlugs.includes(clean)) {
+      return `Reserved route "/${clean}" is owned by the application and cannot be used for a CMS page.`;
+    }
+    const colliding = docs.find(
+      (d) =>
+        d.id !== excludeDocId &&
+        (d.slug === clean || d.draftSlug === clean),
+    );
+    if (colliding) {
+      return `URL "/${clean}" conflicts with "${colliding.draftTitle || colliding.title}".`;
+    }
+    return "";
+  }
 
   async function loadPages(keepId = selectedId) {
     setError("");
@@ -48,17 +90,14 @@ export default function PagesPanel({ staff }) {
       setDocs(items);
       const targetId = keepId || items[0]?.id;
       if (targetId) {
-        await loadDetail(targetId, true);
+        await loadDetail(targetId);
       }
     } catch (e) {
       setError(e.message || "Failed to load CMS pages.");
     }
   }
 
-  async function loadDetail(id, force = false) {
-    if (!force && dirty && !window.confirm("Discard unsaved page changes?")) {
-      return;
-    }
+  async function loadDetail(id) {
     setBusy(true);
     setError("");
     try {
@@ -69,8 +108,11 @@ export default function PagesPanel({ staff }) {
       const draftData = detail.draft || detail.published || {};
       setSelectedId(detail.id);
       setDoc(detail);
-      setTitle(detail.title || "");
-      setSlug(detail.slug || "");
+      setTitle(detail.draftTitle || detail.title || "");
+      setSlug(detail.draftSlug || detail.slug || "");
+      setCreateRedirectOnSlugChange(
+        detail.draft?.createRedirectOnSlugChange ?? true,
+      );
       setSections(Array.isArray(draftData.content?.sections) ? draftData.content.sections : []);
       setSeo({ ...EMPTY_SEO, ...(draftData.seo || {}) });
       setRevisions(Array.isArray(revs) ? revs : []);
@@ -88,9 +130,13 @@ export default function PagesPanel({ staff }) {
     Promise.all([
       adminApi("/destinations?limit=24").catch(() => []),
       adminApi("/destinations/categories").catch(() => []),
-    ]).then(([dests, cats]) => {
+      adminApi("/cms/reserved-slugs").catch(() => null),
+    ]).then(([dests, cats, reserved]) => {
       setPreviewDestinations(Array.isArray(dests) ? dests : []);
       setPreviewCategories(Array.isArray(cats) ? cats : []);
+      if (Array.isArray(reserved?.reservedSlugs) && reserved.reservedSlugs.length > 0) {
+        setReservedSlugs(reserved.reservedSlugs);
+      }
     });
   }, []);
 
@@ -104,8 +150,109 @@ export default function PagesPanel({ staff }) {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [dirty]);
 
+  async function saveDraft() {
+    if (!doc) return null;
+    const slugConflict = getSlugConflict(slug, doc.id);
+    if (slugConflict) {
+      setError(slugConflict);
+      return null;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const updated = await adminApi(`/cms/documents/${doc.id}`, {
+        method: "PUT",
+        body: {
+          version: doc.version,
+          title: title.trim(),
+          slug: slug.trim().toLowerCase(),
+          createRedirectOnSlugChange: Boolean(createRedirectOnSlugChange),
+          content: { schemaVersion: 1, sections },
+          seo,
+          summary: summary.trim() || "Saved draft revision",
+        },
+      });
+      setSummary("");
+      await loadPages(updated.id);
+      setNotice("Draft revision saved. Live page remains untouched until Publish.");
+      return updated;
+    } catch (e) {
+      setError(
+        e.status === 409
+          ? "Version conflict detected! Reload this page to see concurrent edits before saving."
+          : e.message || "Failed to save draft.",
+      );
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function executeRestoreRevision(revisionId) {
+    if (!doc) return;
+    setBusy(true);
+    setError("");
+    try {
+      await adminApi(`/cms/documents/${doc.id}/restore`, {
+        method: "POST",
+        body: { version: doc.version, revisionId },
+      });
+      await loadPages(doc.id);
+      setNotice("Historical revision restored as a new draft revision.");
+    } catch (e) {
+      setError(e.message || "Restore failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function executeGuardAction(action) {
+    if (!action) return;
+    if (action.type === "selectPage") {
+      await loadDetail(action.id);
+    } else if (action.type === "toggleNewPage") {
+      setDirty(false);
+      setNewPageOpen((v) => !v);
+    } else if (action.type === "restoreRevision") {
+      await executeRestoreRevision(action.revisionId);
+    }
+  }
+
+  function requestGuardedAction(action) {
+    if (!dirty) {
+      executeGuardAction(action);
+      return;
+    }
+    setPendingAction(action);
+  }
+
+  async function handleGuardSaveAndContinue() {
+    const action = pendingAction;
+    const saved = await saveDraft();
+    if (!saved) return;
+    setPendingAction(null);
+    await executeGuardAction(action);
+  }
+
+  async function handleGuardDiscardAndContinue() {
+    const action = pendingAction;
+    setPendingAction(null);
+    setDirty(false);
+    await executeGuardAction(action);
+  }
+
   async function handleCreatePage(event) {
     event.preventDefault();
+    const conflict = getSlugConflict(newPageSlug, null);
+    if (conflict) {
+      setError(conflict);
+      return;
+    }
+    if (dirty) {
+      setError("Save or discard your current page edits before creating a new page.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -129,44 +276,21 @@ export default function PagesPanel({ staff }) {
     }
   }
 
-  async function saveDraft() {
-    if (!doc) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const updated = await adminApi(`/cms/documents/${doc.id}`, {
-        method: "PUT",
-        body: {
-          version: doc.version,
-          title: title.trim(),
-          slug: slug.trim().toLowerCase(),
-          createRedirectOnSlugChange: true,
-          content: { schemaVersion: 1, sections },
-          seo,
-          summary: summary.trim() || "Saved draft revision",
-        },
-      });
-      setSummary("");
-      await loadPages(updated.id);
-      setNotice("Draft revision saved.");
-    } catch (e) {
-      setError(
-        e.status === 409
-          ? "Version conflict detected! Reload this page to see concurrent edits before saving."
-          : e.message || "Failed to save draft.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function saveAndPublish() {
     if (!doc || !canPublish) return;
+    const cleanSlug = slug.trim().toLowerCase();
+    const slugConflict = getSlugConflict(cleanSlug, doc.id);
+    if (slugConflict) {
+      setError(slugConflict);
+      setReviewOpen(false);
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");
+    setPendingRevalidate(null);
     try {
+      const previousLiveSlug = doc.slug;
       let currentVersion = doc.version;
       if (dirty) {
         const saved = await adminApi(`/cms/documents/${doc.id}`, {
@@ -174,8 +298,8 @@ export default function PagesPanel({ staff }) {
           body: {
             version: currentVersion,
             title: title.trim(),
-            slug: slug.trim().toLowerCase(),
-            createRedirectOnSlugChange: true,
+            slug: cleanSlug,
+            createRedirectOnSlugChange: Boolean(createRedirectOnSlugChange),
             content: { schemaVersion: 1, sections },
             seo,
             summary: summary.trim() || "Updated prior to publish",
@@ -187,12 +311,34 @@ export default function PagesPanel({ staff }) {
         method: "POST",
         body: { version: currentVersion },
       });
-      const publicPath = slug === "home" ? "/" : `/${slug}`;
-      await triggerFrontendRevalidate(publicPath);
+
+      const publicPath = cleanSlug === "home" ? "/" : `/${cleanSlug}`;
+      const revalOpts = {
+        scope: "cms_page",
+        slug: cleanSlug,
+        previousSlug: previousLiveSlug !== cleanSlug ? previousLiveSlug : undefined,
+        path: publicPath,
+      };
+      const reval = await triggerFrontendRevalidate(revalOpts);
+
+      setReviewOpen(false);
       await loadPages(doc.id);
-      setNotice(`Published live at ${publicPath} and refreshed cache.`);
+      if (reval.ok) {
+        setNotice(`Published live at ${publicPath} and refreshed cache.`);
+      } else {
+        setPendingRevalidate({
+          options: revalOpts,
+          error: reval.error,
+          label: "Published · refresh pending",
+        });
+        setNotice(`Published live at ${publicPath} (cache refresh pending).`);
+      }
     } catch (e) {
-      setError(e.message || "Publish failed.");
+      setError(
+        e.status === 409
+          ? "Version conflict detected! Reload this page to review concurrent changes."
+          : e.message || "Publish failed.",
+      );
     } finally {
       setBusy(false);
     }
@@ -202,34 +348,32 @@ export default function PagesPanel({ staff }) {
     if (!doc || !canPublish) return;
     setBusy(true);
     setError("");
+    setNotice("");
+    setPendingRevalidate(null);
     try {
       await adminApi(`/cms/documents/${doc.id}/archive`, {
         method: "POST",
         body: { version: doc.version },
       });
-      await triggerFrontendRevalidate(slug === "home" ? "/" : `/${slug}`);
+      const revalOpts = {
+        scope: "cms_page",
+        slug: doc.slug,
+        path: doc.slug === "home" ? "/" : `/${doc.slug}`,
+      };
+      const reval = await triggerFrontendRevalidate(revalOpts);
       await loadPages(doc.id);
-      setNotice("Page archived.");
+      if (reval.ok) {
+        setNotice("Page archived and cache updated.");
+      } else {
+        setPendingRevalidate({
+          options: revalOpts,
+          error: reval.error,
+          label: "Archived · refresh pending",
+        });
+        setNotice("Page archived (cache refresh pending).");
+      }
     } catch (e) {
       setError(e.message || "Archive failed.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function restoreRevision(revisionId) {
-    if (!doc) return;
-    setBusy(true);
-    setError("");
-    try {
-      await adminApi(`/cms/documents/${doc.id}/restore`, {
-        method: "POST",
-        body: { version: doc.version, revisionId },
-      });
-      await loadPages(doc.id);
-      setNotice("Historical revision restored as a new draft revision.");
-    } catch (e) {
-      setError(e.message || "Restore failed.");
     } finally {
       setBusy(false);
     }
@@ -263,8 +407,32 @@ export default function PagesPanel({ staff }) {
   }
 
   const activeSection = sections[activeSectionIdx] || null;
+  const activePreviewSlug = doc?.draftSlug || doc?.slug || "";
   const previewUrl =
-    doc?.slug === "home" ? "/api/admin/preview?path=/" : `/api/admin/preview?path=${encodeURIComponent(`/${doc?.slug || ""}`)}`;
+    activePreviewSlug === "home"
+      ? "/api/admin/preview?path=/"
+      : `/api/admin/preview?path=${encodeURIComponent(`/${activePreviewSlug}`)}`;
+
+  const editSlugConflict = doc ? getSlugConflict(slug, doc.id) : "";
+  const newSlugConflict = newPageSlug.trim() ? getSlugConflict(newPageSlug, null) : "";
+
+  const liveSnapshot = doc
+    ? {
+        exists: doc.status === "published" && Boolean(doc.published),
+        title: doc.title,
+        slug: doc.slug,
+        sections: doc.published?.content?.sections || [],
+        seo: doc.published?.seo || {},
+      }
+    : { exists: false };
+
+  const draftSnapshot = {
+    title: title.trim() || doc?.title || "",
+    slug: slug.trim().toLowerCase() || doc?.slug || "",
+    createRedirectOnSlugChange,
+    sections,
+    seo,
+  };
 
   return (
     <div className={styles.formGrid}>
@@ -279,7 +447,7 @@ export default function PagesPanel({ staff }) {
           <button
             type="button"
             className={styles.btnPrimary}
-            onClick={() => setNewPageOpen((v) => !v)}
+            onClick={() => requestGuardedAction({ type: "toggleNewPage" })}
           >
             + New Custom Page
           </button>
@@ -309,9 +477,16 @@ export default function PagesPanel({ staff }) {
                 onChange={(e) => setNewPageSlug(e.target.value.toLowerCase())}
                 placeholder="our-story"
               />
+              {newSlugConflict && (
+                <small style={{ color: "#b91c1c" }}>{newSlugConflict}</small>
+              )}
             </label>
             <div className={styles.btnRow} style={{ alignSelf: "end" }}>
-              <button type="submit" className={styles.btnPrimary} disabled={busy}>
+              <button
+                type="submit"
+                className={styles.btnPrimary}
+                disabled={busy || Boolean(newSlugConflict)}
+              >
                 Create Draft
               </button>
               <button
@@ -323,14 +498,24 @@ export default function PagesPanel({ staff }) {
               </button>
             </div>
           </div>
+          <p className={styles.panelSub} style={{ marginTop: 8 }}>
+            System-owned routes reserved by code: {reservedSlugs.map((s) => `/${s}`).join(", ")}
+          </p>
         </form>
       )}
 
       {error && <div className={styles.alertError}>{error}</div>}
       {notice && <div className={styles.alertSuccess}>{notice}</div>}
+      <RevalidatePendingBanner
+        pending={pendingRevalidate}
+        onResolved={() => {
+          setPendingRevalidate(null);
+          setNotice("Published live and frontend cache refreshed.");
+        }}
+      />
       {dirty && (
         <div className={styles.alertWarn}>
-          You have unsaved section or SEO changes. Save Draft or Publish before leaving.
+          You have unsaved section, slug, or SEO changes. Save Draft or Publish before leaving.
         </div>
       )}
 
@@ -344,7 +529,11 @@ export default function PagesPanel({ staff }) {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => loadDetail(item.id)}
+                  onClick={() => {
+                    if (item.id !== selectedId) {
+                      requestGuardedAction({ type: "selectPage", id: item.id });
+                    }
+                  }}
                   className={
                     selectedId === item.id
                       ? `${styles.listItem} ${styles.listItemActive}`
@@ -352,13 +541,16 @@ export default function PagesPanel({ staff }) {
                   }
                 >
                   <div className={styles.btnRow} style={{ justifyContent: "space-between" }}>
-                    <strong>{item.title}</strong>
+                    <strong>{item.draftTitle || item.title}</strong>
                     <span className={item.status === "published" ? styles.badgeLive : styles.badgeDraft}>
                       {item.status}
                     </span>
                   </div>
                   <small>
-                    /{item.slug === "home" ? "" : item.slug}
+                    Live: /{item.slug === "home" ? "" : item.slug}
+                    {item.draftSlug && item.draftSlug !== item.slug
+                      ? ` · Draft URL: /${item.draftSlug}`
+                      : ""}
                     {item.hasUnpublishedChanges ? " · Staged draft" : ""}
                   </small>
                 </button>
@@ -479,8 +671,11 @@ export default function PagesPanel({ staff }) {
             <>
               <div className={styles.panelHeader} style={{ marginBottom: 12 }}>
                 <div>
-                  <h2 style={{ margin: 0 }}>{doc.title}</h2>
-                  <small>v{doc.version} · {doc.status}</small>
+                  <h2 style={{ margin: 0 }}>{doc.draftTitle || doc.title}</h2>
+                  <small>
+                    v{doc.version} · {doc.status} · Live: /{doc.slug === "home" ? "" : doc.slug}
+                    {doc.draftSlug && doc.draftSlug !== doc.slug ? ` → Draft: /${doc.draftSlug}` : ""}
+                  </small>
                 </div>
                 <div className={styles.btnRow}>
                   <a
@@ -495,7 +690,7 @@ export default function PagesPanel({ staff }) {
                     <button
                       type="button"
                       className={styles.btnSecondary}
-                      disabled={busy}
+                      disabled={busy || Boolean(editSlugConflict)}
                       onClick={saveDraft}
                     >
                       Save Draft
@@ -505,13 +700,13 @@ export default function PagesPanel({ staff }) {
                     <button
                       type="button"
                       className={styles.btnPrimary}
-                      disabled={busy}
-                      onClick={saveAndPublish}
+                      disabled={busy || Boolean(editSlugConflict)}
+                      onClick={() => setReviewOpen(true)}
                     >
-                      Publish Live
+                      Review & Publish
                     </button>
                   )}
-                  {canPublish && doc.status === "published" && doc.slug !== "home" && (
+                  {canPublish && doc.status === "published" && !BUILT_IN_SLUGS.has(doc.slug) && (
                     <button
                       type="button"
                       className={styles.btnSecondary}
@@ -570,7 +765,7 @@ export default function PagesPanel({ staff }) {
                 <div className={styles.formGrid}>
                   <div className={styles.row2}>
                     <label className={styles.fieldLabel}>
-                      Internal Document Title
+                      Page Title (Draft until Published)
                       <input
                         className={styles.input}
                         value={title}
@@ -581,18 +776,45 @@ export default function PagesPanel({ staff }) {
                       />
                     </label>
                     <label className={styles.fieldLabel}>
-                      URL Slug (built-in slugs locked)
+                      URL Slug (built-in & reserved routes locked)
                       <input
                         className={styles.input}
-                        disabled={doc.slug === "home" || doc.slug === "flights" || doc.slug === "hotels"}
+                        disabled={BUILT_IN_SLUGS.has(doc.slug)}
                         value={slug}
                         onChange={(e) => {
                           setSlug(e.target.value.toLowerCase());
                           setDirty(true);
                         }}
                       />
+                      {editSlugConflict && (
+                        <small style={{ color: "#b91c1c" }}>{editSlugConflict}</small>
+                      )}
+                      {!editSlugConflict &&
+                        doc.status === "published" &&
+                        slug.trim().toLowerCase() !== doc.slug && (
+                          <small style={{ color: "#92400e" }}>
+                            Live URL remains /{doc.slug} until Publish.
+                          </small>
+                        )}
                     </label>
                   </div>
+
+                  {!BUILT_IN_SLUGS.has(doc.slug) &&
+                    doc.status === "published" &&
+                    slug.trim().toLowerCase() !== doc.slug && (
+                      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.9rem" }}>
+                        <input
+                          type="checkbox"
+                          checked={createRedirectOnSlugChange}
+                          onChange={(e) => {
+                            setCreateRedirectOnSlugChange(e.target.checked);
+                            setDirty(true);
+                          }}
+                        />
+                        Create permanent 301 redirect from /{doc.slug} to /{slug.trim().toLowerCase()} when published
+                      </label>
+                    )}
+
                   <SeoFieldsEditor
                     value={seo}
                     showStructuredData
@@ -620,7 +842,15 @@ export default function PagesPanel({ staff }) {
                     <div key={rev.id} className={styles.card}>
                       <div className={styles.panelHeader}>
                         <div>
-                          <strong>Revision #{rev.revisionNumber}</strong>
+                          <strong>
+                            Revision #{rev.revisionNumber}
+                            {rev.title ? ` — ${rev.title}` : ""}
+                          </strong>
+                          {rev.slug && (
+                            <small style={{ display: "block", color: "#64748b" }}>
+                              Slug: /{rev.slug === "home" ? "" : rev.slug}
+                            </small>
+                          )}
                           <p style={{ margin: "2px 0" }}>{rev.summary}</p>
                           <small>{new Date(rev.createdAt * 1000).toLocaleString()}</small>
                         </div>
@@ -629,7 +859,9 @@ export default function PagesPanel({ staff }) {
                             type="button"
                             className={styles.btnSecondary}
                             disabled={busy}
-                            onClick={() => restoreRevision(rev.id)}
+                            onClick={() =>
+                              requestGuardedAction({ type: "restoreRevision", revisionId: rev.id })
+                            }
                           >
                             Restore as New Draft
                           </button>
@@ -642,8 +874,6 @@ export default function PagesPanel({ staff }) {
             </>
           )}
         </div>
-
-        {/* End of splitLayout */}
       </div>
 
       {/* Full-width Responsive Live Section Preview */}
@@ -690,6 +920,62 @@ export default function PagesPanel({ staff }) {
           />
         </div>
       </div>
+
+      {/* Review Changes Modal */}
+      <CmsReviewModal
+        open={reviewOpen}
+        onClose={() => setReviewOpen(false)}
+        onConfirmPublish={saveAndPublish}
+        busy={busy}
+        actionLabel={doc?.status === "published" ? "Publish Revision Live" : "Publish Page Live"}
+        live={liveSnapshot}
+        draft={draftSnapshot}
+      />
+
+      {/* Unsaved-Changes Guard Dialog */}
+      {pendingAction && (
+        <div
+          className={styles.modalBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Unsaved page changes"
+        >
+          <div className={styles.modalPanel} style={{ maxWidth: 480 }}>
+            <h2 style={{ marginTop: 0 }}>Unsaved Changes</h2>
+            <p className={styles.panelSub}>
+              You have unsaved draft changes on this page. Save them as a draft revision before continuing, or discard them.
+            </p>
+            <div className={styles.btnRow} style={{ justifyContent: "flex-end", marginTop: 18 }}>
+              <button
+                type="button"
+                className={styles.btnSecondary}
+                disabled={busy}
+                onClick={() => setPendingAction(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={styles.btnDanger}
+                disabled={busy}
+                onClick={handleGuardDiscardAndContinue}
+              >
+                Discard changes
+              </button>
+              {canWrite && (
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  disabled={busy || Boolean(editSlugConflict)}
+                  onClick={handleGuardSaveAndContinue}
+                >
+                  Save draft and continue
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <MediaPickerModal
         open={Boolean(mediaCallback)}

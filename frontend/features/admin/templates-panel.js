@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import RevalidatePendingBanner from "./revalidate-banner";
 import styles from "./admin.module.css";
 
 export default function TemplatesPanel({ staff }) {
@@ -17,6 +18,7 @@ export default function TemplatesPanel({ staff }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingRevalidate, setPendingRevalidate] = useState(null);
 
   async function loadTemplates(keepId = selectedId) {
     setError("");
@@ -94,9 +96,16 @@ export default function TemplatesPanel({ staff }) {
         method: "POST",
         body: { version: saved.version },
       });
-      await triggerFrontendRevalidate();
+      const revalOpts = { scope: "cms_template" };
+      const reval = await triggerFrontendRevalidate(revalOpts);
       await loadTemplates(doc.id);
-      setNotice("Template published across live tour pages.");
+      if (reval.ok) {
+        setPendingRevalidate(null);
+        setNotice("Template published across live tour pages.");
+      } else {
+        setPendingRevalidate({ options: revalOpts, error: reval.error, label: "Published · refresh pending" });
+        setNotice("Published · refresh pending");
+      }
     } catch (e) {
       setError(e.message || "Publish failed.");
     } finally {
@@ -120,6 +129,13 @@ export default function TemplatesPanel({ staff }) {
 
       {error && <div className={styles.alertError}>{error}</div>}
       {notice && <div className={styles.alertSuccess}>{notice}</div>}
+      <RevalidatePendingBanner
+        pending={pendingRevalidate}
+        onResolved={() => {
+          setPendingRevalidate(null);
+          setNotice("Template cache refreshed.");
+        }}
+      />
 
       <div className={styles.splitLayout}>
         <div className={styles.card}>

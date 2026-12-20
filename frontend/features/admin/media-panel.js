@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import RevalidatePendingBanner from "./revalidate-banner";
 import styles from "./admin.module.css";
 
 export default function MediaPanel({ staff }) {
@@ -15,6 +16,7 @@ export default function MediaPanel({ staff }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingRevalidate, setPendingRevalidate] = useState(null);
 
   async function loadMedia() {
     setError("");
@@ -56,20 +58,44 @@ export default function MediaPanel({ staff }) {
     }
   }
 
-  async function handleReplace(id, file) {
-    if (!file) return;
+  async function handleReplace(item, file) {
+    if (!item?.id || !file) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
       const fd = new FormData();
       fd.append("file", file);
-      await adminApi(`/media/${id}/replace`, { method: "POST", body: fd });
-      await triggerFrontendRevalidate();
+      fd.append("version", String(item.version ?? 1));
+      await adminApi(`/media/${item.id}`, { method: "PUT", body: fd });
+      const reval = await triggerFrontendRevalidate({ scope: "media" });
       await loadMedia();
-      setNotice("Image replaced under a new immutable object key.");
+      if (refsById[item.id]) {
+        await inspectReferences(item.id);
+      }
+      setNotice(
+        reval.ok
+          ? "Image replaced under a new immutable object key and cache refreshed."
+          : `Image replaced under a new immutable object key (cache refresh pending: ${reval.error}).`,
+      );
+      if (reval.ok) {
+        setPendingRevalidate(null);
+      } else {
+        setPendingRevalidate({
+          options: { scope: "media" },
+          error: reval.error,
+          label: "Replaced · refresh pending",
+        });
+      }
     } catch (e) {
-      setError(e.message || "Replacement failed.");
+      if (e.status === 409) {
+        setError(
+          "Version conflict: another editor modified or replaced this image. Reloading latest asset versions...",
+        );
+        await loadMedia();
+      } else {
+        setError(e.message || "Replacement failed.");
+      }
     } finally {
       setBusy(false);
     }
@@ -96,6 +122,9 @@ export default function MediaPanel({ staff }) {
       setNotice("Image deleted.");
     } catch (e) {
       setError(e.message || "Delete blocked while referenced.");
+      if (e.status === 409) {
+        await inspectReferences(id);
+      }
     } finally {
       setBusy(false);
     }
@@ -114,6 +143,13 @@ export default function MediaPanel({ staff }) {
 
       {error && <div className={styles.alertError}>{error}</div>}
       {notice && <div className={styles.alertSuccess}>{notice}</div>}
+      <RevalidatePendingBanner
+        pending={pendingRevalidate}
+        onResolved={() => {
+          setPendingRevalidate(null);
+          setNotice("Image cache refreshed.");
+        }}
+      />
 
       {canWrite && (
         <form onSubmit={handleUpload} className={styles.card}>
@@ -181,9 +217,22 @@ export default function MediaPanel({ staff }) {
                 </small>
                 <small style={{ wordBreak: "break-all" }}>{item.url}</small>
                 {refs && (
-                  <small className={styles.badge}>
-                    Refs — Dest: {refs.destinations}, Pkg: {refs.packages}, Promo: {refs.promotions}, CMS: {refs.cmsDocuments}
-                  </small>
+                  <div style={{ display: "grid", gap: 4 }}>
+                    <small className={styles.badge}>
+                      Refs — Dest: {refs.destinations}, Pkg: {refs.packages}, Promo: {refs.promotions}, CMS: {refs.cmsDocuments}
+                    </small>
+                    {Array.isArray(refs.items) && refs.items.length > 0 && (
+                      <div style={{ display: "grid", gap: 2, fontSize: "0.75rem", color: "#475569" }}>
+                        {refs.items.map((ref, idx) => (
+                          <div key={`${ref.ownerType}-${ref.ownerId}-${ref.scope}-${idx}`}>
+                            <strong>[{ref.scope === "live" ? "Live" : "Draft"}]</strong>{" "}
+                            {ref.ownerType}: {ref.title || ref.slug || ref.ownerId}
+                            {ref.slug ? ` (/${ref.slug})` : ""}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 )}
                 <div className={styles.btnRow}>
                   <button
@@ -203,7 +252,8 @@ export default function MediaPanel({ staff }) {
                           accept="image/jpeg,image/png,image/webp,image/avif"
                           onChange={(e) => {
                             const f = e.target.files?.[0];
-                            if (f) handleReplace(item.id, f);
+                            e.target.value = "";
+                            if (f) handleReplace(item, f);
                           }}
                         />
                       </label>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
 import MediaPickerModal from "./media-picker";
+import RevalidatePendingBanner from "./revalidate-banner";
 import SeoFieldsEditor, { EMPTY_SEO } from "./seo-fields";
 import styles from "./admin.module.css";
 
@@ -110,6 +111,7 @@ export default function ToursPanel({ staff }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingRevalidate, setPendingRevalidate] = useState(null);
   const [pickerTarget, setPickerTarget] = useState(null); // "cover" | "gallery" | "seoOg"
 
   async function loadAll(keepId = selectedId) {
@@ -312,9 +314,16 @@ export default function ToursPanel({ staff }) {
         });
         await adminApi(`/tours/${targetId}/publish`, { method: "POST" });
       }
-      await triggerFrontendRevalidate();
+      const revalOpts = { scope: "catalogue" };
+      const reval = await triggerFrontendRevalidate(revalOpts);
       await loadAll(targetId);
-      setNotice("Tour published live and frontend cache revalidated.");
+      if (reval.ok) {
+        setPendingRevalidate(null);
+        setNotice("Tour published live and frontend cache revalidated.");
+      } else {
+        setPendingRevalidate({ options: revalOpts, error: reval.error, label: "Published · refresh pending" });
+        setNotice("Published · refresh pending");
+      }
     } catch (e) {
       setError(e.message || "Failed to publish tour.");
     } finally {
@@ -328,9 +337,16 @@ export default function ToursPanel({ staff }) {
     setError("");
     try {
       await adminApi(`/tours/${form.id}/archive`, { method: "POST" });
-      await triggerFrontendRevalidate();
+      const revalOpts = { scope: "catalogue" };
+      const reval = await triggerFrontendRevalidate(revalOpts);
       await loadAll(form.id);
-      setNotice("Tour archived from public listings.");
+      if (reval.ok) {
+        setPendingRevalidate(null);
+        setNotice("Tour archived from public listings.");
+      } else {
+        setPendingRevalidate({ options: revalOpts, error: reval.error, label: "Archived · refresh pending" });
+        setNotice("Archived · refresh pending");
+      }
     } catch (e) {
       setError(e.message || "Archive failed.");
     } finally {
@@ -344,9 +360,16 @@ export default function ToursPanel({ staff }) {
     setError("");
     try {
       await adminApi(`/tours/${form.id}`, { method: "DELETE" });
-      await triggerFrontendRevalidate();
+      const revalOpts = { scope: "catalogue" };
+      const reval = await triggerFrontendRevalidate(revalOpts);
       await loadAll(null);
-      setNotice("Tour moved to deleted.");
+      if (reval.ok) {
+        setPendingRevalidate(null);
+        setNotice("Tour moved to deleted.");
+      } else {
+        setPendingRevalidate({ options: revalOpts, error: reval.error, label: "Deleted · refresh pending" });
+        setNotice("Deleted · refresh pending");
+      }
     } catch (e) {
       setError(e.message || "Delete failed.");
     } finally {
@@ -432,6 +455,13 @@ export default function ToursPanel({ staff }) {
 
       {error && <div className={styles.alertError}>{error}</div>}
       {notice && <div className={styles.alertSuccess}>{notice}</div>}
+      <RevalidatePendingBanner
+        pending={pendingRevalidate}
+        onResolved={() => {
+          setPendingRevalidate(null);
+          setNotice("Tour catalogue cache refreshed.");
+        }}
+      />
 
       <div className={styles.splitLayout}>
         <div className={styles.card}>

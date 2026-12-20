@@ -6,7 +6,6 @@ const ALLOWED_ADMIN_ROUTES = [
   { methods: ["POST"], pattern: /^logout$/ },
   { methods: ["GET"], pattern: /^me$/ },
   { methods: ["POST"], pattern: /^change-password$/ },
-  { methods: ["GET"], pattern: /^overview$/ },
 
   // Tour packages & revisions
   { methods: ["GET", "POST"], pattern: /^tours$/ },
@@ -25,12 +24,12 @@ const ALLOWED_ADMIN_ROUTES = [
 
   // Media library
   { methods: ["GET", "POST"], pattern: /^media$/ },
-  { methods: ["GET", "DELETE"], pattern: /^media\/[0-9a-f-]{36}$/i },
-  { methods: ["POST"], pattern: /^media\/[0-9a-f-]{36}\/replace$/i },
+  { methods: ["GET", "PUT", "DELETE"], pattern: /^media\/[0-9a-f-]{36}$/i },
   { methods: ["GET"], pattern: /^media\/[0-9a-f-]{36}\/(references|raw)$/i },
 
   // CMS documents, revisions, & redirects
   { methods: ["GET"], pattern: /^cms\/documents$/ },
+  { methods: ["GET"], pattern: /^cms\/reserved-slugs$/ },
   { methods: ["POST"], pattern: /^cms\/pages$/ },
   { methods: ["GET", "PUT"], pattern: /^cms\/documents\/[0-9a-f-]{36}$/i },
   {
@@ -61,7 +60,7 @@ const ALLOWED_ADMIN_ROUTES = [
 
   // Audit logs, analytics summary & allowlisted settings
   { methods: ["GET"], pattern: /^audit-logs$/ },
-  { methods: ["GET"], pattern: /^analytics\/summary$/ },
+  { methods: ["GET"], pattern: /^analytics\/(dashboard|summary)$/ },
   { methods: ["GET"], pattern: /^settings$/ },
   { methods: ["PUT"], pattern: /^settings\/[a-z0-9_.-]{1,64}$/i },
 ];

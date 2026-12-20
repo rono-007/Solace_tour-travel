@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
 import MediaPickerModal from "./media-picker";
+import RevalidatePendingBanner from "./revalidate-banner";
 import SeoFieldsEditor, { EMPTY_SEO } from "./seo-fields";
 import styles from "./admin.module.css";
 
@@ -46,6 +47,7 @@ export default function DestinationsPanel({ staff }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingRevalidate, setPendingRevalidate] = useState(null);
 
   async function loadData() {
     setError("");
@@ -98,8 +100,14 @@ export default function DestinationsPanel({ staff }) {
         setDestForm({ ...EMPTY_DEST, ...updated, seo: { ...EMPTY_SEO, ...(updated.seo || {}) } });
         setNotice("Destination updated.");
       }
-      await triggerFrontendRevalidate();
+      const revalOpts = { scope: "catalogue" };
+      const reval = await triggerFrontendRevalidate(revalOpts);
       await loadData();
+      if (reval.ok) {
+        setPendingRevalidate(null);
+      } else {
+        setPendingRevalidate({ options: revalOpts, error: reval.error, label: "Saved · refresh pending" });
+      }
     } catch (e) {
       setError(e.message || "Could not save destination.");
     } finally {
@@ -113,10 +121,17 @@ export default function DestinationsPanel({ staff }) {
     setError("");
     try {
       await adminApi(`/destinations/${id}`, { method: "DELETE" });
-      await triggerFrontendRevalidate();
+      const revalOpts = { scope: "catalogue" };
+      const reval = await triggerFrontendRevalidate(revalOpts);
       setDestForm(EMPTY_DEST);
       await loadData();
-      setNotice("Destination deleted.");
+      if (reval.ok) {
+        setPendingRevalidate(null);
+        setNotice("Destination deleted.");
+      } else {
+        setPendingRevalidate({ options: revalOpts, error: reval.error, label: "Deleted · refresh pending" });
+        setNotice("Deleted · refresh pending");
+      }
     } catch (e) {
       setError(e.message || "Delete failed.");
     } finally {
@@ -172,8 +187,14 @@ export default function DestinationsPanel({ staff }) {
         setCatForm({ ...EMPTY_CAT, ...updated, seo: { ...EMPTY_SEO, ...(updated.seo || {}) } });
         setNotice("Category updated.");
       }
-      await triggerFrontendRevalidate();
+      const revalOpts = { scope: "catalogue" };
+      const reval = await triggerFrontendRevalidate(revalOpts);
       await loadData();
+      if (reval.ok) {
+        setPendingRevalidate(null);
+      } else {
+        setPendingRevalidate({ options: revalOpts, error: reval.error, label: "Saved · refresh pending" });
+      }
     } catch (e) {
       setError(e.message || "Could not save category.");
     } finally {
@@ -210,6 +231,13 @@ export default function DestinationsPanel({ staff }) {
 
       {error && <div className={styles.alertError}>{error}</div>}
       {notice && <div className={styles.alertSuccess}>{notice}</div>}
+      <RevalidatePendingBanner
+        pending={pendingRevalidate}
+        onResolved={() => {
+          setPendingRevalidate(null);
+          setNotice("Catalogue cache refreshed.");
+        }}
+      />
 
       {tab === "destinations" ? (
         <div className={styles.splitLayout}>

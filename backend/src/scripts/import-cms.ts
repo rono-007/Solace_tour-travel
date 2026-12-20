@@ -44,12 +44,15 @@ function buildImportSql(): string {
 
     statements.push(
       `INSERT OR IGNORE INTO cms_revisions (
-        id, document_id, revision_number, schema_version, content_json, seo_json, summary, created_by, created_at
+        id, document_id, revision_number, schema_version, title, slug, create_redirect_on_slug_change, content_json, seo_json, summary, created_by, created_at
       ) VALUES (
         '${escapeSqlString(seed.revisionId)}',
         '${escapeSqlString(seed.id)}',
         1,
         1,
+        '${escapeSqlString(seed.title)}',
+        '${escapeSqlString(seed.slug)}',
+        0,
         '${escapeSqlString(contentJson)}',
         '${escapeSqlString(seoJson)}',
         'Initial baseline website content import',
@@ -73,19 +76,19 @@ function buildImportSql(): string {
       ...extractMediaReferencesFromJson(validatedSeo, "seo"),
     ];
     for (const ref of mediaRefs) {
-      statements.push(
-        `INSERT OR IGNORE INTO cms_media_references (
-          id, media_id, owner_type, owner_id, field_path, is_draft, created_at
-        ) VALUES (
-          '${escapeSqlString(crypto.randomUUID())}',
-          '${escapeSqlString(ref.mediaId)}',
-          '${escapeSqlString(seed.kind)}',
-          '${escapeSqlString(seed.id)}',
-          '${escapeSqlString(ref.fieldPath)}',
-          0,
-          unixepoch()
-        );`,
-      );
+      for (const sourceType of ["document_draft", "document_published"]) {
+        statements.push(
+          `INSERT OR IGNORE INTO cms_media_references (
+            media_id, source_type, source_id, field_path, created_at
+          ) VALUES (
+            '${escapeSqlString(ref.mediaId)}',
+            '${sourceType}',
+            '${escapeSqlString(seed.id)}',
+            '${escapeSqlString(ref.fieldPath)}',
+            unixepoch()
+          );`,
+        );
+      }
     }
   }
 
