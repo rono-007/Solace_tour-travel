@@ -49,6 +49,8 @@ export default function PagesPanel({ staff }) {
   const [activeSectionIdx, setActiveSectionIdx] = useState(0);
   const [editorTab, setEditorTab] = useState("sections");
   const [viewport, setViewport] = useState("desktop");
+  const [previewMode, setPreviewMode] = useState("site");
+  const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
   const [newSectionType, setNewSectionType] = useState("richText");
   const [newPageOpen, setNewPageOpen] = useState(false);
   const [newPageSlug, setNewPageSlug] = useState("");
@@ -175,6 +177,7 @@ export default function PagesPanel({ staff }) {
       });
       setSummary("");
       await loadPages(updated.id);
+      setPreviewRefreshKey((k) => k + 1);
       setNotice("Draft revision saved. Live page remains untouched until Publish.");
       return updated;
     } catch (e) {
@@ -876,16 +879,48 @@ export default function PagesPanel({ staff }) {
         </div>
       </div>
 
-      {/* Full-width Responsive Live Section Preview */}
+      {/* Full-width Responsive Live Preview */}
       <div className={styles.card}>
         <div className={styles.panelHeader} style={{ marginBottom: 10 }}>
           <div>
-            <strong>Live Section Preview</strong>
+            <strong>
+              {previewMode === "site" ? "Live Site Preview (Actual Site)" : "Section Block Preview"}
+            </strong>
             <p className={styles.panelSub} style={{ marginTop: 2 }}>
-              Click any section below to focus it in the editor. Use &quot;Draft Preview ↗&quot; above for the full styled site.
+              {previewMode === "site"
+                ? dirty
+                  ? "Showing the last saved draft revision. Save Draft and click Refresh to see unsaved edits."
+                  : "Rendering the actual styled site with your active draft revision."
+                : "Instant structural preview of unsaved edits. Click any section below to focus it in the editor."}
             </p>
           </div>
           <div className={styles.btnRow}>
+            <button
+              type="button"
+              className={previewMode === "site" ? styles.tabBtnActive : styles.tabBtn}
+              style={{ padding: "5px 10px", fontSize: 12 }}
+              onClick={() => setPreviewMode("site")}
+            >
+              Actual Site
+            </button>
+            <button
+              type="button"
+              className={previewMode === "blocks" ? styles.tabBtnActive : styles.tabBtn}
+              style={{ padding: "5px 10px", fontSize: 12 }}
+              onClick={() => setPreviewMode("blocks")}
+            >
+              Section Blocks
+            </button>
+            {previewMode === "site" && (
+              <button
+                type="button"
+                className={styles.btnSecondary}
+                style={{ padding: "5px 10px", fontSize: 12 }}
+                onClick={() => setPreviewRefreshKey((k) => k + 1)}
+              >
+                Refresh
+              </button>
+            )}
             {["desktop", "tablet", "mobile"].map((mode) => (
               <button
                 key={mode}
@@ -908,16 +943,32 @@ export default function PagesPanel({ staff }) {
                 : styles.previewDesktop
           }`}
         >
-          <LiveSectionPreview
-            sections={sections}
-            activeIndex={activeSectionIdx}
-            onSelectSection={(idx) => {
-              setActiveSectionIdx(idx);
-              setEditorTab("sections");
-            }}
-            destinations={previewDestinations}
-            categories={previewCategories}
-          />
+          {previewMode === "site" && doc ? (
+            <iframe
+              key={`${doc.id}-${activePreviewSlug}-${previewRefreshKey}`}
+              title={`Live site preview for ${doc.draftTitle || doc.title}`}
+              src={previewUrl}
+              style={{
+                width: "100%",
+                height: "680px",
+                border: "1px solid #d7dcd3",
+                borderRadius: "10px",
+                background: "#fff",
+                display: "block",
+              }}
+            />
+          ) : (
+            <LiveSectionPreview
+              sections={sections}
+              activeIndex={activeSectionIdx}
+              onSelectSection={(idx) => {
+                setActiveSectionIdx(idx);
+                setEditorTab("sections");
+              }}
+              destinations={previewDestinations}
+              categories={previewCategories}
+            />
+          )}
         </div>
       </div>
 

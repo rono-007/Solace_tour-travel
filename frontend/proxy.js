@@ -48,6 +48,17 @@ export function proxy(request) {
       return response;
     }
 
+    // Allow authenticated draft preview (?preview=1 with Next draftMode cookie)
+    // to render the actual public site on the admin host without rewriting to /admin.
+    if (
+      nextUrl.searchParams.get("preview") === "1" &&
+      request.cookies.has("__prerender_bypass")
+    ) {
+      const response = NextResponse.next({ request: { headers: requestHeaders } });
+      response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      return response;
+    }
+
     // Rewrite admin subdomain paths cleanly onto /admin/*
     const rewriteUrl = nextUrl.clone();
     if (pathname === "/") {
