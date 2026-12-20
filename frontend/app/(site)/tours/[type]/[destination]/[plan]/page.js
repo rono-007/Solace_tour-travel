@@ -90,7 +90,7 @@ export default async function PlanPage({ params, searchParams }) {
               className={styles.backLink}
             >
               <span aria-hidden="true">←</span>{" "}
-              {tpl.backLinkLabel || `Back to ${destinationLabel} plans`}
+              {(tpl.backLinkLabel || `Back to ${destinationLabel} plans`).replace(/^\s*←+\s*/, "")}
             </Link>
             <div className={styles.tagGroup}>
               <span className={styles.metaTag}>

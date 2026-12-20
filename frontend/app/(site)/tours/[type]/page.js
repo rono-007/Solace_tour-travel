@@ -41,7 +41,7 @@ export default async function TypePage({ params, searchParams }) {
 
   return (
     <main className="catalogue wrap">
-      <Link href="/">{tpl.backLinkLabel ? `← ${tpl.backLinkLabel}` : "← Home"}</Link>
+      <Link href="/">← {(tpl.backLinkLabel || "Home").replace(/^\s*←+\s*/, "")}</Link>
       {tpl.eyebrow && (
         <p className="eyebrow">
           <em />

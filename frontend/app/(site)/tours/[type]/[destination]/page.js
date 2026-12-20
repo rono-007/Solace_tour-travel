@@ -38,7 +38,7 @@ export default async function DestinationPage({ params, searchParams }) {
   return (
     <main className="catalogue wrap">
       <Link href={"/tours/" + type + tripQuery(await searchParams)}>
-        ← {tpl.backLinkLabel || "All destinations"}
+        ← {(tpl.backLinkLabel || "All destinations").replace(/^\s*←+\s*/, "")}
       </Link>
       {tpl.eyebrow && (
         <p className="eyebrow">
