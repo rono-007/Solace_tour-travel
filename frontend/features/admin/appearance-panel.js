@@ -289,7 +289,7 @@ export default function AppearancePanel({ staff }) {
                   onChange={(e) => setAppContent({ ...appContent, footerSummary: e.target.value })}
                 />
               </label>
-              <div className={styles.row2}>
+              <div className={styles.row3}>
                 <label className={styles.fieldLabel}>
                   Footer CTA Heading
                   <input
@@ -308,6 +308,17 @@ export default function AppearancePanel({ staff }) {
                     onChange={(e) =>
                       setAppContent({ ...appContent, footerCtaPrimaryLabel: e.target.value })
                     }
+                  />
+                </label>
+                <label className={styles.fieldLabel}>
+                  Footer CTA Fallback Label
+                  <input
+                    className={styles.input}
+                    value={appContent.footerCtaFallbackLabel || ""}
+                    onChange={(e) =>
+                      setAppContent({ ...appContent, footerCtaFallbackLabel: e.target.value })
+                    }
+                    placeholder="Browse itineraries"
                   />
                 </label>
               </div>

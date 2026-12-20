@@ -20,7 +20,7 @@ const NAV_GROUPS = [
     label: "Growth & Brand",
     items: [
       { href: "/admin/seo", label: "SEO", perm: "cms:read" },
-      { href: "/admin/appearance", label: "Appearance", perm: "cms:read" },
+      { href: "/admin/appearance", label: "Header & Footer", perm: "cms:read" },
       { href: "/admin/templates", label: "Templates", perm: "cms:read" },
       { href: "/admin/media", label: "Media", perm: "media:read" },
       { href: "/admin/promotions", label: "Promotions", perm: "promotions:read" },
