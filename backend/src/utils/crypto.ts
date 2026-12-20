@@ -121,3 +121,81 @@ export async function hashClientIp(ip: string): Promise<string> {
   const full = await sha256Hex(`solace-ip:${ip}`);
   return full.slice(0, 16);
 }
+
+const PASSWORD_ITERATIONS = 100_000;
+const PASSWORD_KEY_BITS = 256;
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const derived = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      hash: "SHA-256",
+      salt,
+      iterations: PASSWORD_ITERATIONS,
+    },
+    keyMaterial,
+    PASSWORD_KEY_BITS,
+  );
+  return `pbkdf2$${PASSWORD_ITERATIONS}$${base64UrlEncode(salt)}$${base64UrlEncode(new Uint8Array(derived))}`;
+}
+
+export async function verifyPassword(
+  password: string,
+  storedHash: string | null | undefined,
+): Promise<boolean> {
+  if (!storedHash || !password) return false;
+  const parts = storedHash.split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+  const iterations = Number(parts[1]);
+  const saltB64 = parts[2];
+  const expectedB64 = parts[3];
+  if (
+    !Number.isInteger(iterations) ||
+    iterations < 10_000 ||
+    iterations > 200_000 ||
+    !saltB64 ||
+    !expectedB64
+  ) {
+    return false;
+  }
+
+  try {
+    const salt = base64UrlDecode(saltB64);
+    const keyMaterial = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(password),
+      "PBKDF2",
+      false,
+      ["deriveBits"],
+    );
+    const derived = await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        hash: "SHA-256",
+        salt,
+        iterations,
+      },
+      keyMaterial,
+      PASSWORD_KEY_BITS,
+    );
+    return timingSafeEqualStrings(
+      base64UrlEncode(new Uint8Array(derived)),
+      expectedB64,
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function generateSessionToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return base64UrlEncode(bytes);
+}

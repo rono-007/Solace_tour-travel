@@ -18,6 +18,7 @@ import {
   packageCategories,
   tourCategories,
   tourPackages,
+  tourRevisions,
 } from "../../database/schema";
 import { parseJsonSafe } from "../../utils/slug";
 import { formatCoverImage, parseTravellerRules } from "./mapper";
@@ -386,6 +387,9 @@ export async function findPublishedPlanDetail(
       pkg.additionalInfoJson,
       {},
     ),
+    seo: parseJsonSafe<Record<string, unknown>>(pkg.seoJson, {}),
+    publishedAt: pkg.publishedAt,
+    updatedAt: pkg.updatedAt,
   };
 }
 
@@ -673,6 +677,7 @@ export async function insertPackageAtomic(
     exclusionsJson: string;
     galleryJson: string;
     additionalInfoJson: string;
+    seoJson?: string;
     coverImageId: string | null;
     themeKey: string;
     isSample: number;
@@ -689,9 +694,9 @@ export async function insertPackageAtomic(
         id, destination_id, slug, title, classification, format, summary, description,
         days, nights, min_travellers, max_travellers, min_departure_travellers,
         traveller_rules_json, itinerary_json, inclusions_json, exclusions_json,
-        gallery_json, additional_info_json, cover_image_id, theme_key,
+        gallery_json, additional_info_json, seo_json, cover_image_id, theme_key,
         is_sample, is_featured, status, published_at, version, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
       RETURNING *`,
     )
     .bind(
@@ -714,6 +719,7 @@ export async function insertPackageAtomic(
       pkg.exclusionsJson,
       pkg.galleryJson,
       pkg.additionalInfoJson,
+      pkg.seoJson ?? "{}",
       pkg.coverImageId,
       pkg.themeKey,
       pkg.isSample,
@@ -767,6 +773,8 @@ export async function updatePackageAtomic(
     exclusionsJson: string;
     galleryJson: string;
     additionalInfoJson: string;
+    seoJson?: string;
+    draftJson?: string | null;
     coverImageId: string | null;
     themeKey: string;
     isSample: number;
@@ -785,8 +793,8 @@ export async function updatePackageAtomic(
            summary = ?, description = ?, days = ?, nights = ?, min_travellers = ?,
            max_travellers = ?, min_departure_travellers = ?, traveller_rules_json = ?,
            itinerary_json = ?, inclusions_json = ?, exclusions_json = ?,
-           gallery_json = ?, additional_info_json = ?, cover_image_id = ?,
-           theme_key = ?, is_sample = ?, is_featured = ?, status = ?,
+           gallery_json = ?, additional_info_json = ?, seo_json = ?, draft_json = ?,
+           cover_image_id = ?, theme_key = ?, is_sample = ?, is_featured = ?, status = ?,
            published_at = ?, version = version + 1, updated_at = ?
        WHERE id = ? AND version = ? AND deleted_at IS NULL
        RETURNING *`,
@@ -810,6 +818,8 @@ export async function updatePackageAtomic(
       params.exclusionsJson,
       params.galleryJson,
       params.additionalInfoJson,
+      params.seoJson ?? "{}",
+      params.draftJson === undefined ? null : params.draftJson,
       params.coverImageId,
       params.themeKey,
       params.isSample,
@@ -873,6 +883,8 @@ function mapSnakePackageRow(
     exclusionsJson: r.exclusions_json as string,
     galleryJson: r.gallery_json as string,
     additionalInfoJson: r.additional_info_json as string,
+    seoJson: (r.seo_json as string) ?? "{}",
+    draftJson: (r.draft_json as string | null) ?? null,
     coverImageId: (r.cover_image_id as string | null) ?? null,
     themeKey: r.theme_key as string,
     isSample: r.is_sample as number,
@@ -884,4 +896,80 @@ function mapSnakePackageRow(
     updatedAt: r.updated_at as number,
     deletedAt: (r.deleted_at as number | null) ?? null,
   };
+}
+
+export async function listTourRevisions(db: AppDatabase, packageId: string) {
+  return db
+    .select()
+    .from(tourRevisions)
+    .where(eq(tourRevisions.packageId, packageId))
+    .orderBy(desc(tourRevisions.revisionNumber));
+}
+
+export async function findTourRevisionById(db: AppDatabase, id: string) {
+  const rows = await db
+    .select()
+    .from(tourRevisions)
+    .where(eq(tourRevisions.id, id))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function insertTourRevision(
+  db: AppDatabase,
+  params: {
+    packageId: string;
+    snapshotJson: string;
+    summary: string;
+    createdBy: string | null;
+    now: number;
+  },
+) {
+  const maxRow = await db
+    .select({
+      maxRev: sql<number>`COALESCE(MAX(${tourRevisions.revisionNumber}), 0)`,
+    })
+    .from(tourRevisions)
+    .where(eq(tourRevisions.packageId, params.packageId));
+  const nextNumber = Number(maxRow[0]?.maxRev ?? 0) + 1;
+  const id = crypto.randomUUID();
+
+  await db.insert(tourRevisions).values({
+    id,
+    packageId: params.packageId,
+    revisionNumber: nextNumber,
+    snapshotJson: params.snapshotJson,
+    summary: params.summary,
+    createdBy: params.createdBy,
+    createdAt: params.now,
+  });
+
+  return { id, revisionNumber: nextNumber };
+}
+
+export async function savePublishedTourDraftSnapshot(
+  db: AppDatabase,
+  params: {
+    id: string;
+    expectedVersion: number;
+    draftJson: string;
+    now: number;
+  },
+): Promise<typeof tourPackages.$inferSelect | null> {
+  const updated = await db
+    .update(tourPackages)
+    .set({
+      draftJson: params.draftJson,
+      version: params.expectedVersion + 1,
+      updatedAt: params.now,
+    })
+    .where(
+      and(
+        eq(tourPackages.id, params.id),
+        eq(tourPackages.version, params.expectedVersion),
+        isNull(tourPackages.deletedAt),
+      ),
+    )
+    .returning();
+  return updated[0] ?? null;
 }

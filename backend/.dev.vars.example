@@ -24,7 +24,9 @@ ALLOWED_ORIGINS="http://localhost:3000,http://127.0.0.1:3000"
 SITE_URL="http://localhost:3000"
 
 # Staff Authentication
-# Staging & Production MUST configure Cloudflare Zero Trust Access:
+# Set ADMIN_AUTH_ENABLED="false" to temporarily bypass admin authentication, or "true" to enforce it:
+ADMIN_AUTH_ENABLED="true"
+# Staging & Production optional Cloudflare Zero Trust Access:
 CF_ACCESS_TEAM_DOMAIN=""
 CF_ACCESS_AUD=""
 # Development-only HMAC session secret (>=32 chars); rejected outside development:

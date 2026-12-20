@@ -9,6 +9,7 @@ import {
 } from "../auth/policy";
 import { revokeUserSessionsBefore } from "../auth/repository";
 import { recordAudit } from "../audit/service";
+import { hashPassword } from "../../utils/crypto";
 import {
   atomicSoftDeleteUser,
   atomicUpdateUser,
@@ -40,12 +41,15 @@ export async function createStaffUserService(
 
   const id = crypto.randomUUID();
   const now = Math.floor(Date.now() / 1000);
+  const passwordHash = input.password ? await hashPassword(input.password) : null;
   await insertUser(db, {
     id,
     email: normalizedEmail,
     name: input.name,
     roleId: role.id,
     isActive: input.isActive ? 1 : 0,
+    passwordHash,
+    passwordUpdatedAt: passwordHash ? now : null,
     now,
   });
 
@@ -112,8 +116,9 @@ export async function updateStaffUserService(
     (!isSuperAdminRole(nextRoleSlug) || nextIsActive === 0);
 
   const now = Math.floor(Date.now() / 1000);
+  const passwordHash = input.password ? await hashPassword(input.password) : undefined;
   const shouldRevokeSessions =
-    nextIsActive === 0 || nextRoleId !== existing.roleId;
+    nextIsActive === 0 || nextRoleId !== existing.roleId || Boolean(passwordHash);
   const nextTokenValidAfter = shouldRevokeSessions
     ? Math.max(existing.tokenValidAfter, now + 1)
     : existing.tokenValidAfter;
@@ -124,6 +129,8 @@ export async function updateStaffUserService(
     roleId: nextRoleId,
     isActive: nextIsActive,
     tokenValidAfter: nextTokenValidAfter,
+    passwordHash,
+    passwordUpdatedAt: passwordHash ? now : undefined,
     expectedVersion: input.version,
     now,
     protectLastSuperAdmin: isRemovingSuperAdmin,

@@ -11,8 +11,11 @@ export default function EnquiryForm({
   title = "",
   initial = {},
   number = "",
+  agencyNumber = "",
   turnstileSiteKey = "",
   travellerRules = null,
+  submitLabel = "",
+  copy = null,
 }) {
   const [tripType, setTripType] = useState("round-trip");
   const [cabin, setCabin] = useState(initial.cabin || "Economy");
@@ -217,7 +220,8 @@ export default function EnquiryForm({
       }
     }
   }
-  const plainLink = whatsappLink(number);
+  const resolvedNumber = number || agencyNumber;
+  const plainLink = whatsappLink(resolvedNumber);
   return (
     <section className="enquiry-panel" aria-label="Enquiry form">
       <h2>
@@ -226,7 +230,8 @@ export default function EnquiryForm({
       </h2>
       {title && <p>{title}</p>}
       <p>
-        Share your preferences. Solace will confirm pricing and availability.
+        {copy?.previewHelpText ||
+          "Share your preferences. Solace will confirm pricing and availability."}
       </p>
       <form className="enquiry-form" onSubmit={submit}>
         {service === "tour" && (
@@ -524,7 +529,7 @@ export default function EnquiryForm({
             ? "Preparing enquiry…"
             : activeEmailMode
               ? "Send by email"
-              : "Continue on WhatsApp"}
+              : submitLabel || copy?.whatsappButtonLabel || "Continue on WhatsApp"}
         </button>
         {EMAIL_ENQUIRY_ENABLED && (
           <button

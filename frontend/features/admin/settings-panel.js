@@ -1,0 +1,270 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import styles from "./admin.module.css";
+
+const ALLOWLIST_KEYS = [
+  { key: "whatsapp_number", label: "WhatsApp Business Number", isPublic: true },
+  { key: "agency_name", label: "Agency Name", isPublic: true },
+  { key: "support_email", label: "Public Support Email", isPublic: true },
+  { key: "default_currency", label: "Default Currency", isPublic: true },
+  { key: "booking_notice", label: "Booking Notice", isPublic: true },
+];
+
+export default function SettingsPanel({ staff }) {
+  const perms = new Set(staff?.permissions || []);
+  const canSettings = perms.has("settings:write");
+  const canRedirects = perms.has("cms:redirects");
+
+  const [settings, setSettings] = useState([]);
+  const [redirects, setRedirects] = useState([]);
+  const [editKey, setEditKey] = useState("whatsapp_number");
+  const [editVal, setEditVal] = useState("");
+  const [editPublic, setEditPublic] = useState(true);
+  const [fromPath, setFromPath] = useState("");
+  const [toPath, setToPath] = useState("");
+  const [statusCode, setStatusCode] = useState(301);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function loadAll() {
+    setError("");
+    try {
+      const [s, r] = await Promise.all([
+        perms.has("settings:read") ? adminApi("/settings").catch(() => []) : [],
+        perms.has("cms:read") ? adminApi("/cms/redirects").catch(() => []) : [],
+      ]);
+      const sList = Array.isArray(s) ? s : [];
+      setSettings(sList);
+      setRedirects(Array.isArray(r) ? r : []);
+      const match = sList.find((x) => x.key === editKey);
+      if (match) {
+        setEditVal(String(match.value ?? ""));
+        setEditPublic(Boolean(match.isPublic));
+      }
+    } catch (e) {
+      setError(e.message || "Failed to load settings and redirects.");
+    }
+  }
+
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  async function saveSetting(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const existing = settings.find((s) => s.key === editKey);
+      await adminApi(`/settings/${editKey}`, {
+        method: "PUT",
+        body: {
+          ...(existing?.version ? { version: existing.version } : {}),
+          value: editVal,
+          isPublic: editPublic,
+          description: ALLOWLIST_KEYS.find((k) => k.key === editKey)?.label || "",
+        },
+      });
+      await triggerFrontendRevalidate("/");
+      await loadAll();
+      setNotice(`Setting "${editKey}" saved and revalidated.`);
+    } catch (e) {
+      setError(e.message || "Failed to save setting.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createRedirect(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await adminApi("/cms/redirects", {
+        method: "POST",
+        body: {
+          fromPath: fromPath.trim(),
+          toPath: toPath.trim(),
+          statusCode: Number(statusCode),
+          isActive: true,
+        },
+      });
+      setFromPath("");
+      setToPath("");
+      await loadAll();
+      setNotice("Redirect saved cleanly.");
+    } catch (e) {
+      setError(e.message || "Failed to create redirect.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteRedirect(id) {
+    setBusy(true);
+    setError("");
+    try {
+      await adminApi(`/cms/redirects/${id}`, { method: "DELETE" });
+      await loadAll();
+      setNotice("Redirect removed.");
+    } catch (e) {
+      setError(e.message || "Could not remove redirect.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={styles.formGrid}>
+      <div className={styles.panelHeader}>
+        <div>
+          <h1>Settings & URL Redirects</h1>
+          <p className={styles.panelSub}>
+            Update allowlisted public agency settings and loop-checked 301/302 URL redirects. Operational secrets remain exclusively in Worker secrets.
+          </p>
+        </div>
+      </div>
+
+      {error && <div className={styles.alertError}>{error}</div>}
+      {notice && <div className={styles.alertSuccess}>{notice}</div>}
+
+      <div className={styles.splitLayout}>
+        <div className={styles.card}>
+          <h2>Allowlisted Site Settings</h2>
+          {settings.length > 0 && (
+            <div className={styles.listStack} style={{ marginBottom: 14 }}>
+              {settings.map((s) => (
+                <div key={s.key} className={styles.listItem}>
+                  <div className={styles.btnRow} style={{ justifyContent: "space-between" }}>
+                    <strong>{s.key}</strong>
+                    <span className={s.isPublic ? styles.badgeLive : styles.badge}>
+                      {s.isPublic ? "Public" : "Internal"} · v{s.version}
+                    </span>
+                  </div>
+                  <small>{String(s.value ?? "")}</small>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {canSettings && (
+            <form onSubmit={saveSetting} className={styles.formGrid}>
+              <label className={styles.fieldLabel}>
+                Allowlisted Setting Key
+                <select
+                  className={styles.select}
+                  value={editKey}
+                  onChange={(e) => {
+                    const k = e.target.value;
+                    setEditKey(k);
+                    const match = settings.find((x) => x.key === k);
+                    setEditVal(match ? String(match.value ?? "") : "");
+                    setEditPublic(match ? Boolean(match.isPublic) : true);
+                  }}
+                >
+                  {ALLOWLIST_KEYS.map((item) => (
+                    <option key={item.key} value={item.key}>
+                      {item.label} ({item.key})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={styles.fieldLabel}>
+                Value
+                <input
+                  className={styles.input}
+                  required
+                  value={editVal}
+                  onChange={(e) => setEditVal(e.target.value)}
+                />
+              </label>
+              <label className={styles.checkboxRow}>
+                <input
+                  type="checkbox"
+                  checked={editPublic}
+                  onChange={(e) => setEditPublic(e.target.checked)}
+                />
+                Expose via /api/v1/public-config allowlist
+              </label>
+              <button type="submit" className={styles.btnPrimary} disabled={busy}>
+                Save Setting
+              </button>
+            </form>
+          )}
+        </div>
+
+        <div className={styles.card}>
+          <h2>URL Redirects ({redirects.length})</h2>
+          {canRedirects && (
+            <form onSubmit={createRedirect} className={styles.formGrid} style={{ marginBottom: 16 }}>
+              <div className={styles.row3}>
+                <label className={styles.fieldLabel}>
+                  From Path
+                  <input
+                    className={styles.input}
+                    required
+                    value={fromPath}
+                    onChange={(e) => setFromPath(e.target.value)}
+                    placeholder="/old-slug"
+                  />
+                </label>
+                <label className={styles.fieldLabel}>
+                  Target Path / URL
+                  <input
+                    className={styles.input}
+                    required
+                    value={toPath}
+                    onChange={(e) => setToPath(e.target.value)}
+                    placeholder="/tours/honeymoon/sikkim"
+                  />
+                </label>
+                <label className={styles.fieldLabel}>
+                  HTTP Code
+                  <select
+                    className={styles.select}
+                    value={statusCode}
+                    onChange={(e) => setStatusCode(Number(e.target.value))}
+                  >
+                    <option value={301}>301 Permanent</option>
+                    <option value={302}>302 Temporary</option>
+                  </select>
+                </label>
+              </div>
+              <button type="submit" className={styles.btnPrimary} disabled={busy}>
+                Add Redirect Rule
+              </button>
+            </form>
+          )}
+
+          <div className={styles.listStack}>
+            {redirects.map((r) => (
+              <div key={r.id} className={styles.listItem}>
+                <div className={styles.panelHeader}>
+                  <div>
+                    <strong>{r.fromPath} → {r.toPath}</strong>
+                    <div><small>HTTP {r.statusCode} · {r.isActive ? "Active" : "Paused"}</small></div>
+                  </div>
+                  {canRedirects && (
+                    <button
+                      type="button"
+                      className={styles.btnDanger}
+                      disabled={busy}
+                      onClick={() => deleteRedirect(r.id)}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

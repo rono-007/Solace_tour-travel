@@ -1,0 +1,146 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { adminApi } from "./admin-api";
+import styles from "./admin.module.css";
+
+export default function MediaPickerModal({
+  open,
+  onClose,
+  onSelect,
+  title = "Select image from Media Library",
+}) {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [uploadAlt, setUploadAlt] = useState("");
+  const [uploadFolder, setUploadFolder] = useState("tours");
+
+  async function loadMedia() {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await adminApi("/media?limit=60");
+      setItems(Array.isArray(data) ? data : []);
+    } catch (e) {
+      setError(e.message || "Failed to load media library.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (open) loadMedia();
+  }, [open]);
+
+  async function handleQuickUpload(event) {
+    event.preventDefault();
+    const fileInput = event.currentTarget.elements.file;
+    const file = fileInput?.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setError("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("folder", uploadFolder);
+      fd.append("kind", "cover");
+      fd.append("alt", uploadAlt.trim() || file.name);
+      fd.append("status", "published");
+      const created = await adminApi("/media", { method: "POST", body: fd });
+      setUploadAlt("");
+      event.currentTarget.reset();
+      await loadMedia();
+      if (created?.id) {
+        onSelect(created);
+        onClose();
+      }
+    } catch (e) {
+      setError(e.message || "Upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  if (!open) return null;
+
+  return (
+    <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={styles.modalPanel}>
+        <div className={styles.panelHeader} style={{ marginBottom: 14 }}>
+          <h2 style={{ margin: 0 }}>{title}</h2>
+          <button type="button" className={styles.btnSecondary} onClick={onClose}>
+            Close
+          </button>
+        </div>
+
+        {error && <div className={styles.alertError} style={{ marginBottom: 12 }}>{error}</div>}
+
+        <form onSubmit={handleQuickUpload} className={styles.card} style={{ marginBottom: 16 }}>
+          <strong style={{ display: "block", marginBottom: 8 }}>Quick upload new image</strong>
+          <div className={styles.row3}>
+            <label className={styles.fieldLabel}>
+              File (JPEG/PNG/WebP/AVIF)
+              <input name="file" type="file" accept="image/jpeg,image/png,image/webp,image/avif" required />
+            </label>
+            <label className={styles.fieldLabel}>
+              Folder
+              <select
+                className={styles.select}
+                value={uploadFolder}
+                onChange={(e) => setUploadFolder(e.target.value)}
+              >
+                <option value="tours">tours</option>
+                <option value="destinations">destinations</option>
+                <option value="promotions">promotions</option>
+              </select>
+            </label>
+            <label className={styles.fieldLabel}>
+              Alt text
+              <input
+                className={styles.input}
+                value={uploadAlt}
+                onChange={(e) => setUploadAlt(e.target.value)}
+                placeholder="Descriptive image alt text"
+              />
+            </label>
+          </div>
+          <div style={{ marginTop: 10 }}>
+            <button type="submit" className={styles.btnPrimary} disabled={uploading}>
+              {uploading ? "Uploading..." : "Upload & use image"}
+            </button>
+          </div>
+        </form>
+
+        {loading ? (
+          <p>Loading media assets...</p>
+        ) : (
+          <div className={styles.mediaGrid}>
+            {items.map((item) => (
+              <div key={item.id} className={styles.mediaCard}>
+                <div className={styles.mediaThumb}>
+                  <img src={`/api/admin/media/${item.id}/raw`} alt={item.alt || "Asset"} />
+                </div>
+                <div className={styles.mediaMeta}>
+                  <strong>{item.alt || "Untitled"}</strong>
+                  <small>{item.width}x{item.height} · {item.status}</small>
+                  <button
+                    type="button"
+                    className={styles.btnPrimary}
+                    onClick={() => {
+                      onSelect(item);
+                      onClose();
+                    }}
+                  >
+                    Select
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

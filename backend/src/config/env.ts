@@ -48,6 +48,7 @@ export const runtimeEnvSchema = z.object({
   CF_ACCESS_TEAM_DOMAIN: z.string().trim().optional(),
   CF_ACCESS_AUD: z.string().trim().optional(),
   ADMIN_JWT_SECRET: z.string().trim().optional(),
+  ADMIN_AUTH_ENABLED: z.enum(["true", "false"]).optional(),
   TURNSTILE_SECRET_KEY: z.string().trim().optional(),
   TURNSTILE_SITE_KEY: z.string().trim().optional(),
   TURNSTILE_ALLOWED_HOSTNAMES: z.string().trim().optional(),
@@ -83,6 +84,7 @@ export function validateEnv(bindings: AppBindings): ValidatedEnv {
     CF_ACCESS_TEAM_DOMAIN: bindings.CF_ACCESS_TEAM_DOMAIN || undefined,
     CF_ACCESS_AUD: bindings.CF_ACCESS_AUD || undefined,
     ADMIN_JWT_SECRET: bindings.ADMIN_JWT_SECRET || undefined,
+    ADMIN_AUTH_ENABLED: bindings.ADMIN_AUTH_ENABLED || undefined,
     TURNSTILE_SECRET_KEY: bindings.TURNSTILE_SECRET_KEY || undefined,
     TURNSTILE_SITE_KEY: bindings.TURNSTILE_SITE_KEY || undefined,
     TURNSTILE_ALLOWED_HOSTNAMES:
@@ -109,6 +111,10 @@ export function getEnvironmentName(bindings: AppBindings): EnvironmentName {
 
 export function isNonDevEnvironment(bindings: AppBindings): boolean {
   return getEnvironmentName(bindings) !== "development";
+}
+
+export function isAdminAuthEnabled(bindings: AppBindings): boolean {
+  return validateEnv(bindings).ADMIN_AUTH_ENABLED !== "false";
 }
 
 export function getMediaKeyPrefix(bindings: AppBindings): string {

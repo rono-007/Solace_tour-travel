@@ -85,6 +85,11 @@ export function formatAdminPackage(
     ),
     coverImageId: pkg.coverImageId,
     themeKey: pkg.themeKey,
+    seo: parseJsonSafe<Record<string, unknown>>(pkg.seoJson, {}),
+    draft: pkg.draftJson
+      ? parseJsonSafe<Record<string, unknown> | null>(pkg.draftJson, null)
+      : null,
+    hasUnpublishedChanges: Boolean(pkg.draftJson),
     isSample: pkg.isSample === 1,
     isFeatured: pkg.isFeatured === 1,
     status: pkg.status,

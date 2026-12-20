@@ -55,6 +55,8 @@ export const users = sqliteTable(
       .notNull()
       .references(() => roles.id),
     cfSubject: text("cf_subject"),
+    passwordHash: text("password_hash"),
+    passwordUpdatedAt: integer("password_updated_at"),
     isActive: integer("is_active").notNull().default(1),
     lastLoginAt: integer("last_login_at"),
     tokenValidAfter: integer("token_valid_after").notNull().default(0),
@@ -71,5 +73,27 @@ export const users = sqliteTable(
     index("idx_users_role").on(table.roleId),
     index("idx_users_active").on(table.isActive, table.deletedAt),
     index("idx_users_cf_subject").on(table.cfSubject),
+  ],
+);
+
+export const staffSessions = sqliteTable(
+  "staff_sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdAt: integer("created_at")
+      .notNull()
+      .default(sql`(unixepoch())`),
+    expiresAt: integer("expires_at").notNull(),
+    revokedAt: integer("revoked_at"),
+    ipHash: text("ip_hash"),
+    userAgent: text("user_agent"),
+  },
+  (table) => [
+    index("idx_staff_sessions_user").on(table.userId),
+    index("idx_staff_sessions_expires").on(table.expiresAt),
   ],
 );

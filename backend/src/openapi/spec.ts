@@ -15,6 +15,13 @@ import {
 export function buildOpenApiDocument(primaryServerUrl?: string) {
   const registry = new OpenAPIRegistry();
 
+  registry.registerComponent("securitySchemes", "SessionCookie", {
+    type: "apiKey",
+    in: "cookie",
+    name: "solace_session",
+    description: "Opaque HttpOnly session cookie issued by POST /api/v1/admin/login.",
+  });
+
   registry.registerComponent("securitySchemes", "CloudflareAccess", {
     type: "apiKey",
     in: "header",
@@ -76,6 +83,32 @@ export function buildOpenApiDocument(primaryServerUrl?: string) {
     tags: ["Public"],
     summary: "Public non-sensitive agency configuration",
     responses: { 200: { description: "Public configuration payload" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/cms/site",
+    tags: ["CMS Public"],
+    summary: "Get published global appearance, UI copy, templates, and page index",
+    responses: { 200: { description: "Published CMS bundle" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/cms/pages/{slug}",
+    tags: ["CMS Public"],
+    summary: "Get a published CMS page by slug",
+    request: { params: z.object({ slug: z.string() }) },
+    responses: { 200: { description: "Published page document" }, 404: { description: "Page not found" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/cms/resolve",
+    tags: ["CMS Public"],
+    summary: "Resolve a public path to a redirect rule or published CMS page",
+    request: { query: z.object({ path: z.string() }) },
+    responses: { 200: { description: "Resolved redirect or page" }, 404: { description: "Not found" } },
   });
 
   registry.registerPath({
@@ -220,9 +253,47 @@ export function buildOpenApiDocument(primaryServerUrl?: string) {
 
   // Protected Admin Endpoints
   const adminSecurity: Array<Record<string, string[]>> = [
+    { SessionCookie: [] },
     { CloudflareAccess: [] },
     { BearerAuth: [] },
   ];
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/v1/admin/login",
+    tags: ["Admin Auth"],
+    summary: "Sign in with staff email and password to receive an HttpOnly session cookie",
+    request: {
+      body: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: z.object({
+              email: z.string().email(),
+              password: z.string().min(1),
+            }),
+          },
+        },
+      },
+    },
+    responses: {
+      200: { description: "Authenticated; solace_session cookie set" },
+      401: { description: "Invalid credentials" },
+      429: { description: "Rate limited" },
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/v1/admin/change-password",
+    tags: ["Admin Auth"],
+    security: adminSecurity,
+    summary: "Change password and rotate active staff sessions",
+    responses: {
+      200: { description: "Password updated and session rotated" },
+      401: { description: "Invalid password or unauthenticated" },
+    },
+  });
 
   registry.registerPath({
     method: "get",
@@ -420,6 +491,172 @@ export function buildOpenApiDocument(primaryServerUrl?: string) {
     security: adminSecurity,
     summary: "Query immutable staff audit trail",
     responses: { 200: { description: "Audit records" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/admin/tours/{id}/preview",
+    tags: ["Admin Tours"],
+    security: adminSecurity,
+    summary: "Preview staged draft or live tour package in public format without exposing internal IDs",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Preview tour payload" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/admin/tours/{id}/revisions",
+    tags: ["Admin Tours"],
+    security: adminSecurity,
+    summary: "List immutable revision history for a tour package",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Tour revision history" } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/v1/admin/tours/{id}/revisions/restore",
+    tags: ["Admin Tours"],
+    security: adminSecurity,
+    summary: "Restore a historical tour revision as a new revision (staging as draft if live)",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Revision restored" }, 409: { description: "Version conflict" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/admin/media/{id}/references",
+    tags: ["Admin Media"],
+    security: adminSecurity,
+    summary: "Inspect active package, destination, promotion, and CMS references for a media asset",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Media reference details" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/admin/media/{id}/raw",
+    tags: ["Admin Media"],
+    security: adminSecurity,
+    summary: "Serve authenticated admin preview of any image including drafts",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Image bytes" }, 404: { description: "Asset not found" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/admin/cms/documents",
+    tags: ["Admin CMS"],
+    security: adminSecurity,
+    summary: "List CMS documents (pages, templates, global appearance, shared UI copy)",
+    responses: { 200: { description: "CMS document list" } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/v1/admin/cms/pages",
+    tags: ["Admin CMS"],
+    security: adminSecurity,
+    summary: "Create a new CMS page with an initial draft revision",
+    responses: { 201: { description: "CMS page created" }, 409: { description: "Slug conflict" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/admin/cms/documents/{id}",
+    tags: ["Admin CMS"],
+    security: adminSecurity,
+    summary: "Get CMS document with current draft and published revision payloads",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "CMS document detail" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/admin/cms/documents/{id}/preview",
+    tags: ["Admin CMS"],
+    security: adminSecurity,
+    summary: "Get authenticated draft preview payload for a CMS document",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "CMS draft preview" } },
+  });
+
+  registry.registerPath({
+    method: "put",
+    path: "/api/v1/admin/cms/documents/{id}",
+    tags: ["Admin CMS"],
+    security: adminSecurity,
+    summary: "Save a new immutable draft revision with optimistic concurrency check",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Draft saved" }, 409: { description: "Version conflict" } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/v1/admin/cms/documents/{id}/publish",
+    tags: ["Admin CMS"],
+    security: adminSecurity,
+    summary: "Atomically publish the active or specified immutable CMS revision",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Document published" }, 409: { description: "Version conflict" } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/v1/admin/cms/documents/{id}/archive",
+    tags: ["Admin CMS"],
+    security: adminSecurity,
+    summary: "Archive a CMS page document",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Document archived" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/admin/cms/documents/{id}/revisions",
+    tags: ["Admin CMS"],
+    security: adminSecurity,
+    summary: "List immutable revision history for a CMS document",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "CMS revision history" } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/v1/admin/cms/documents/{id}/restore",
+    tags: ["Admin CMS"],
+    security: adminSecurity,
+    summary: "Restore an older CMS revision as a new draft revision",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Revision restored to draft" } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/admin/cms/redirects",
+    tags: ["Admin CMS"],
+    security: adminSecurity,
+    summary: "List CMS URL redirects",
+    responses: { 200: { description: "Redirect rules" } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/v1/admin/cms/redirects",
+    tags: ["Admin CMS"],
+    security: adminSecurity,
+    summary: "Create or update a validated loop-free URL redirect",
+    responses: { 201: { description: "Redirect created" }, 400: { description: "Loop or invalid path" } },
+  });
+
+  registry.registerPath({
+    method: "delete",
+    path: "/api/v1/admin/cms/redirects/{id}",
+    tags: ["Admin CMS"],
+    security: adminSecurity,
+    summary: "Delete a CMS redirect rule",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Redirect deleted" } },
   });
 
   const servers = [

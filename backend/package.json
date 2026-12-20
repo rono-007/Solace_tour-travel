@@ -23,6 +23,8 @@
     "db:migrate:production": "wrangler d1 migrations apply solace-db --remote --env production",
     "db:seed:local": "wrangler d1 execute solace-db-dev --local --file=./seeds/0001_seed.sql",
     "db:seed:staging": "wrangler d1 execute solace-db-staging --remote --env staging --file=./seeds/0001_seed.sql",
+    "cms:import": "tsx src/scripts/import-cms.ts",
+    "auth:set-password": "tsx src/scripts/set-password.ts",
     "docs:openapi": "tsx src/scripts/export-openapi.ts"
   },
   "dependencies": {

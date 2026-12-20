@@ -1,11 +1,6 @@
 import { and, desc, eq, isNull, like, or } from "drizzle-orm";
 import type { AppDatabase } from "../../database/client";
-import {
-  destinations,
-  mediaAssets,
-  specialPackages,
-  tourPackages,
-} from "../../database/schema";
+import { cmsMediaReferences, destinations, mediaAssets, specialPackages, tourPackages } from "../../database/schema";
 
 export async function findMediaById(db: AppDatabase, id: string) {
   const rows = await db
@@ -51,8 +46,13 @@ export async function listMediaAssets(
 export async function countMediaReferences(
   db: AppDatabase,
   mediaId: string,
-): Promise<{ destinations: number; packages: number; promotions: number }> {
-  const [destRefs, pkgRefs, promoRefs] = await Promise.all([
+): Promise<{
+  destinations: number;
+  packages: number;
+  promotions: number;
+  cmsDocuments: number;
+}> {
+  const [destRefs, pkgRefs, promoRefs, cmsRefs] = await Promise.all([
     db
       .select({ id: destinations.id })
       .from(destinations)
@@ -70,6 +70,7 @@ export async function countMediaReferences(
           or(
             eq(tourPackages.coverImageId, mediaId),
             like(tourPackages.galleryJson, `%${mediaId}%`),
+            like(tourPackages.draftJson, `%${mediaId}%`),
           ),
           isNull(tourPackages.deletedAt),
         ),
@@ -83,12 +84,17 @@ export async function countMediaReferences(
           isNull(specialPackages.deletedAt),
         ),
       ),
+    db
+      .select({ sourceId: cmsMediaReferences.sourceId })
+      .from(cmsMediaReferences)
+      .where(eq(cmsMediaReferences.mediaId, mediaId)),
   ]);
 
   return {
     destinations: destRefs.length,
     packages: pkgRefs.length,
     promotions: promoRefs.length,
+    cmsDocuments: cmsRefs.length,
   };
 }
 

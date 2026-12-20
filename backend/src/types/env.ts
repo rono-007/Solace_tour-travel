@@ -39,6 +39,7 @@ export type AppBindings = {
   CF_ACCESS_TEAM_DOMAIN?: string;
   CF_ACCESS_AUD?: string;
   ADMIN_JWT_SECRET?: string;
+  ADMIN_AUTH_ENABLED?: string;
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_ALLOWED_HOSTNAMES?: string;
@@ -52,7 +53,7 @@ export interface AuthStaff {
   role: StaffRoleSlug;
   canonicalRole: CanonicalRoleSlug;
   permissions: string[];
-  authMethod: "cloudflare-access" | "bearer-token";
+  authMethod: "session-cookie" | "cloudflare-access" | "bearer-token" | "auth-bypass";
 }
 
 export type AppVariables = {

@@ -81,6 +81,10 @@ export async function updateCategoryService(
     caption: input.caption ?? existing.caption,
     icon: input.icon ?? existing.icon,
     sortOrder: input.sortOrder ?? existing.sortOrder,
+    seoJson:
+      input.seo !== undefined
+        ? JSON.stringify(input.seo)
+        : existing.seoJson ?? "{}",
     status: (input.status ?? existing.status) as
       | "draft"
       | "published"
@@ -177,6 +181,10 @@ export async function updateDestinationService(
       input.coverImageId === undefined
         ? existing.coverImageId
         : input.coverImageId,
+    seoJson:
+      input.seo !== undefined
+        ? JSON.stringify(input.seo)
+        : existing.seoJson ?? "{}",
     status: (input.status ?? existing.status) as
       | "draft"
       | "published"

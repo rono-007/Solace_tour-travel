@@ -1,0 +1,228 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import styles from "./admin.module.css";
+
+export default function MediaPanel({ staff }) {
+  const canWrite = new Set(staff?.permissions || []).has("media:write");
+  const [items, setItems] = useState([]);
+  const [refsById, setRefsById] = useState({});
+  const [folder, setFolder] = useState("tours");
+  const [kind, setKind] = useState("cover");
+  const [alt, setAlt] = useState("");
+  const [status, setStatus] = useState("published");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function loadMedia() {
+    setError("");
+    try {
+      const data = await adminApi("/media?limit=100");
+      setItems(Array.isArray(data) ? data : []);
+    } catch (e) {
+      setError(e.message || "Failed to load media library.");
+    }
+  }
+
+  useEffect(() => {
+    loadMedia();
+  }, []);
+
+  async function handleUpload(event) {
+    event.preventDefault();
+    const file = event.currentTarget.elements.file?.files?.[0];
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("folder", folder);
+      fd.append("kind", kind);
+      fd.append("alt", alt.trim() || file.name);
+      fd.append("status", status);
+      await adminApi("/media", { method: "POST", body: fd });
+      setAlt("");
+      event.currentTarget.reset();
+      await loadMedia();
+      setNotice("Image uploaded to Neon Object Storage.");
+    } catch (e) {
+      setError(e.message || "Upload failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleReplace(id, file) {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      await adminApi(`/media/${id}/replace`, { method: "POST", body: fd });
+      await triggerFrontendRevalidate();
+      await loadMedia();
+      setNotice("Image replaced under a new immutable object key.");
+    } catch (e) {
+      setError(e.message || "Replacement failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function inspectReferences(id) {
+    setError("");
+    try {
+      const refs = await adminApi(`/media/${id}/references`);
+      setRefsById((prev) => ({ ...prev, [id]: refs }));
+    } catch (e) {
+      setError(e.message || "Could not check references.");
+    }
+  }
+
+  async function handleDelete(id) {
+    if (!window.confirm("Delete this image from Neon Object Storage and D1?")) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await adminApi(`/media/${id}`, { method: "DELETE" });
+      await loadMedia();
+      setNotice("Image deleted.");
+    } catch (e) {
+      setError(e.message || "Delete blocked while referenced.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={styles.formGrid}>
+      <div className={styles.panelHeader}>
+        <div>
+          <h1>Media Library (Neon Object Storage)</h1>
+          <p className={styles.panelSub}>
+            Upload JPEG, PNG, WebP, or AVIF images, replace assets safely, and verify dependencies before deletion.
+          </p>
+        </div>
+      </div>
+
+      {error && <div className={styles.alertError}>{error}</div>}
+      {notice && <div className={styles.alertSuccess}>{notice}</div>}
+
+      {canWrite && (
+        <form onSubmit={handleUpload} className={styles.card}>
+          <h2>Upload Image</h2>
+          <div className={styles.row3}>
+            <label className={styles.fieldLabel}>
+              Image File
+              <input name="file" type="file" accept="image/jpeg,image/png,image/webp,image/avif" required />
+            </label>
+            <label className={styles.fieldLabel}>
+              Folder
+              <select className={styles.select} value={folder} onChange={(e) => setFolder(e.target.value)}>
+                <option value="tours">tours</option>
+                <option value="destinations">destinations</option>
+                <option value="promotions">promotions</option>
+              </select>
+            </label>
+            <label className={styles.fieldLabel}>
+              Kind
+              <select className={styles.select} value={kind} onChange={(e) => setKind(e.target.value)}>
+                <option value="cover">cover</option>
+                <option value="gallery">gallery</option>
+                <option value="banner">banner</option>
+              </select>
+            </label>
+          </div>
+          <div className={styles.row2} style={{ marginTop: 10 }}>
+            <label className={styles.fieldLabel}>
+              Alt Text
+              <input
+                className={styles.input}
+                value={alt}
+                onChange={(e) => setAlt(e.target.value)}
+                placeholder="Descriptive alt text for accessibility and SEO"
+              />
+            </label>
+            <label className={styles.fieldLabel}>
+              Visibility
+              <select className={styles.select} value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="published">published</option>
+                <option value="draft">draft (admin-only)</option>
+              </select>
+            </label>
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <button type="submit" className={styles.btnPrimary} disabled={busy}>
+              {busy ? "Uploading..." : "Upload Image"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div className={styles.mediaGrid}>
+        {items.map((item) => {
+          const refs = refsById[item.id];
+          return (
+            <div key={item.id} className={styles.mediaCard}>
+              <div className={styles.mediaThumb}>
+                <img src={`/api/admin/media/${item.id}/raw`} alt={item.alt || "Media asset"} />
+              </div>
+              <div className={styles.mediaMeta}>
+                <strong>{item.alt || "Untitled asset"}</strong>
+                <small>
+                  {item.width}x{item.height} · {Math.round((item.sizeBytes || 0) / 1024)} KB · {item.status}
+                </small>
+                <small style={{ wordBreak: "break-all" }}>{item.url}</small>
+                {refs && (
+                  <small className={styles.badge}>
+                    Refs — Dest: {refs.destinations}, Pkg: {refs.packages}, Promo: {refs.promotions}, CMS: {refs.cmsDocuments}
+                  </small>
+                )}
+                <div className={styles.btnRow}>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    onClick={() => inspectReferences(item.id)}
+                  >
+                    Refs
+                  </button>
+                  {canWrite && (
+                    <>
+                      <label className={styles.btnSecondary} style={{ cursor: "pointer" }}>
+                        Replace
+                        <input
+                          type="file"
+                          hidden
+                          accept="image/jpeg,image/png,image/webp,image/avif"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleReplace(item.id, f);
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className={styles.btnDanger}
+                        disabled={busy}
+                        onClick={() => handleDelete(item.id)}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

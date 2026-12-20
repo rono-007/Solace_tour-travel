@@ -10,7 +10,17 @@ import { computeLiquidHeaderPaths } from "./liquid-header-path";
 
 const LIQUID_PAD_TOP = 32;
 
-export default function SiteHeader({ types, number }) {
+export default function SiteHeader({ types, number, appearance }) {
+  const navItems = appearance?.navItems?.length
+    ? appearance.navItems
+    : [
+        { id: "nav-home", label: "Home", href: "/", kind: "link" },
+        { id: "nav-tours", label: "Tours", href: "/tours/domestic", kind: "tours-dropdown" },
+        { id: "nav-flights", label: "Flights", href: "/flights", kind: "link" },
+        { id: "nav-hotels", label: "Hotels", href: "/hotels", kind: "link" },
+      ];
+  const logoTextUrl = appearance?.logoTextUrl || "/assets/icons/logo-text.webp";
+  const brandAlt = `${appearance?.brandName || "Solace Tours"} - ${appearance?.brandTagline || "Find Your Peace"}`;
   const [open, setOpen] = useState(false);
   const [toursOpen, setToursOpen] = useState(false);
   const header = useRef(null);
@@ -268,16 +278,16 @@ export default function SiteHeader({ types, number }) {
           </svg>
         </div>
       )}
-      <Brand />
+      <Brand appearance={appearance} />
       <Link
         href="/"
         className="header-mobile-brand"
-        aria-label="Solace Tours - Find Your Peace"
+        aria-label={brandAlt}
         onClick={closeAll}
       >
         <img
-          src="/assets/icons/logo-text.webp"
-          alt="Solace Tours - Find Your Peace"
+          src={logoTextUrl}
+          alt={brandAlt}
         />
       </Link>
       <nav
@@ -285,73 +295,76 @@ export default function SiteHeader({ types, number }) {
         aria-label="Main navigation"
         className={open ? "open" : undefined}
       >
-        <Link
-          href="/"
-          className={pathname === "/" ? "nav-active" : undefined}
-          onClick={closeAll}
-        >
-          Home
-        </Link>
-
-        <div className="nav-dropdown">
-          <button
-            ref={toursButton}
-            type="button"
-            className={
-              isTours
-                ? "nav-dropdown-trigger nav-active"
-                : "nav-dropdown-trigger"
-            }
-            aria-expanded={toursOpen}
-            aria-haspopup="true"
-            onClick={() => setToursOpen((prev) => !prev)}
-          >
-            <span>Tours</span>
-            <Icon name="chevron-down" />
-          </button>
-          {toursOpen && (
-            <div className="nav-dropdown-menu" role="menu">
-              {types.map((type) => (
-                <Link
-                  key={type.slug}
-                  href={`/tours/${type.slug}`}
-                  role="menuitem"
+        {navItems.map((item) => {
+          if (item.kind === "tours-dropdown") {
+            return (
+              <div className="nav-dropdown" key={item.id || item.label}>
+                <button
+                  ref={toursButton}
+                  type="button"
                   className={
-                    pathname.startsWith(`/tours/${type.slug}`)
-                      ? "nav-sub-active"
-                      : undefined
+                    isTours
+                      ? "nav-dropdown-trigger nav-active"
+                      : "nav-dropdown-trigger"
                   }
-                  onClick={closeAll}
+                  aria-expanded={toursOpen}
+                  aria-haspopup="true"
+                  onClick={() => setToursOpen((prev) => !prev)}
                 >
-                  <span className="nav-sub-icon">
-                    <SolaceEmblem variant={type.slug} />
-                  </span>
-                  <span className="nav-sub-text">
-                    <strong>{type.label}</strong>
-                    {type.caption && <small>{type.caption}</small>}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
+                  <span>{item.label}</span>
+                  <Icon name="chevron-down" />
+                </button>
+                {toursOpen && (
+                  <div className="nav-dropdown-menu" role="menu">
+                    {types.map((type) => (
+                      <Link
+                        key={type.slug}
+                        href={`/tours/${type.slug}`}
+                        role="menuitem"
+                        className={
+                          pathname.startsWith(`/tours/${type.slug}`)
+                            ? "nav-sub-active"
+                            : undefined
+                        }
+                        onClick={closeAll}
+                      >
+                        <span className="nav-sub-icon">
+                          <SolaceEmblem variant={type.slug} />
+                        </span>
+                        <span className="nav-sub-text">
+                          <strong>{type.label}</strong>
+                          {type.caption && <small>{type.caption}</small>}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          }
 
-        <Link
-          href="/flights"
-          className={pathname === "/flights" ? "nav-active" : undefined}
-          onClick={closeAll}
-        >
-          Flights
-        </Link>
-        <Link
-          href="/hotels"
-          className={pathname === "/hotels" ? "nav-active" : undefined}
-          onClick={closeAll}
-        >
-          Hotels
-        </Link>
+          const isActive =
+            item.href === "/"
+              ? pathname === "/"
+              : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          return (
+            <Link
+              key={item.id || item.href || item.label}
+              href={item.href || "/"}
+              className={isActive ? "nav-active" : undefined}
+              onClick={closeAll}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
       </nav>
-      <BookingLink number={number} className="btn topbook" />
+      <BookingLink
+        number={number}
+        className="btn topbook"
+        label={appearance?.headerCtaLabel || "Plan via WhatsApp"}
+        unavailableLabel={appearance?.headerUnavailableLabel || "WhatsApp unavailable"}
+      />
       <button
         ref={button}
         className="menu"

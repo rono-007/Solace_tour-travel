@@ -1,88 +1,120 @@
-import Icon from "./icon";
 import Link from "next/link";
 import Brand from "./brand";
-import { whatsappLink } from "../lib/whatsapp";
+import BookingLink from "./booking-link";
+import Icon from "./icon";
 
-export default function SiteFooter({ types = [], number = "", year = 2026 }) {
-  const waHref = whatsappLink(
-    number,
-    "Hello Solace! I’d like help planning a trip.",
-  );
+export default function SiteFooter({ types = [], number = "", year, appearance }) {
+  const columns = appearance?.footerColumns?.length
+    ? appearance.footerColumns
+    : [
+        {
+          heading: "Travel services",
+          links: [
+            { label: "Curated packages", href: "/#packages" },
+            { label: "Flight enquiries", href: "/flights" },
+            { label: "Hotel stays", href: "/hotels" },
+          ],
+        },
+      ];
+  const summary =
+    appearance?.footerSummary ||
+    "Thoughtfully paced journeys, stays, and flights tailored around what you love.";
+  const tagline = appearance?.brandTagline || "Find Your Peace";
+  const ctaHeading = appearance?.footerCtaHeading || "Plan with Solace";
+  const ctaBody =
+    appearance?.footerCtaBody ||
+    "Confirm dates, stays, and custom routes directly with our travel planners.";
+  const ctaPrimaryLabel = appearance?.footerCtaPrimaryLabel || "Chat on WhatsApp";
+  const ctaFallbackLabel = appearance?.footerCtaFallbackLabel || "Browse itineraries";
+  const copyrightText =
+    appearance?.copyrightText || "Solace Tours and Travels. All rights reserved.";
+  const backToTopLabel = appearance?.backToTopLabel || "Back to top";
+  const socialLinks = Array.isArray(appearance?.socialLinks)
+    ? appearance.socialLinks
+    : [];
+  const contact = appearance?.contact || {};
 
   return (
     <footer className="site-footer">
-      <div className="wrap">
-        <div className="footer-grid">
-          <div className="footer-brand">
-            <Brand />
-            <p className="footer-summary">
-              Thoughtfully paced journeys, stays, and flights tailored around
-              what you love.
-            </p>
-            <p className="footer-tagline">Find Your Peace</p>
-          </div>
-
-          <div className="footer-col">
-            <h3>Tour collections</h3>
-            <ul>
-              {types.length > 0 ? (
-                types.map((item) => (
-                  <li key={item.slug}>
-                    <Link href={`/tours/${item.slug}`}>{item.label}</Link>
-                  </li>
-                ))
-              ) : (
-                <li>
-                  <Link href="/#packages">Explore packages</Link>
-                </li>
+      <div className="wrap footer-grid">
+        <div className="footer-brand">
+          <Brand appearance={appearance} />
+          <p className="footer-summary">{summary}</p>
+          <p className="footer-tagline">{tagline}</p>
+          {(contact.phoneDisplay || contact.supportEmail || contact.address) && (
+            <div className="footer-contact">
+              {contact.phoneDisplay && <span>{contact.phoneDisplay}</span>}
+              {contact.supportEmail && (
+                <a href={`mailto:${contact.supportEmail}`}>{contact.supportEmail}</a>
               )}
-            </ul>
-          </div>
+              {contact.address && <span>{contact.address}</span>}
+            </div>
+          )}
+          {socialLinks.length > 0 && (
+            <div className="footer-socials">
+              {socialLinks.map((soc) => (
+                <a
+                  key={`${soc.label}-${soc.url}`}
+                  href={soc.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {soc.label}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
 
-          <div className="footer-col">
-            <h3>Travel services</h3>
+        <div className="footer-col">
+          <h3>Journeys</h3>
+          <ul>
+            {types.map((t) => (
+              <li key={t.slug}>
+                <Link href={`/tours/${t.slug}`}>{t.label}</Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {columns.map((col) => (
+          <div className="footer-col" key={col.heading}>
+            <h3>{col.heading}</h3>
             <ul>
-              <li>
-                <Link href="/#packages">Curated packages</Link>
-              </li>
-              <li>
-                <Link href="/flights">Flight enquiries</Link>
-              </li>
-              <li>
-                <Link href="/hotels">Hotel stays</Link>
-              </li>
+              {(col.links || []).map((link) => (
+                <li key={`${link.href}-${link.label}`}>
+                  <Link href={link.href || "/"}>{link.label}</Link>
+                </li>
+              ))}
             </ul>
           </div>
+        ))}
 
-          <div className="footer-col footer-cta">
-            <h3>Plan with Solace</h3>
-            <p>
-              Confirm dates, stays, and custom routes directly with our travel
-              planners.
-            </p>
-            {waHref ? (
-              <a
-                className="footer-btn"
-                href={waHref}
-                target="_blank"
-                rel="noopener"
-              >
-                Chat on WhatsApp <Icon name="arrow-up-right" />
-              </a>
-            ) : (
-              <Link className="footer-btn" href="/#packages">
-                Browse itineraries <Icon name="arrow-up-right" />
-              </Link>
-            )}
-          </div>
+        <div className="footer-cta">
+          <h3>{ctaHeading}</h3>
+          <p>{ctaBody}</p>
+          {number ? (
+            <BookingLink
+              number={number}
+              className="footer-btn"
+              label={ctaPrimaryLabel}
+              unavailableLabel={appearance?.headerUnavailableLabel || "WhatsApp unavailable"}
+            />
+          ) : (
+            <Link className="footer-btn" href="/#packages">
+              {ctaFallbackLabel} <Icon name="arrow-up-right" />
+            </Link>
+          )}
         </div>
+      </div>
 
-        <div className="footer-bottom">
-          <p>© {year} Solace Tours and Travels. All rights reserved.</p>
-          <a href="#top" className="footer-top">
-            Back to top <Icon name="arrow-up-right" />
-          </a>
-        </div>
+      <div className="wrap footer-bottom">
+        <p>
+          © {year} {copyrightText}
+        </p>
+        <a className="footer-top" href="#top">
+          {backToTopLabel} <Icon name="arrow-up-right" />
+        </a>
       </div>
     </footer>
   );

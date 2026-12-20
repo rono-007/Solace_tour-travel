@@ -45,6 +45,11 @@ Canonical roles introduced in `migrations/0002_rbac_roles_and_guards.sql`:
 | `settings:read` | Yes | Yes | — | — | — |
 | `settings:write` | Yes | Yes | — | — | — |
 | `security:write` | Yes | — | — | — | — |
+| `cms:read` | Yes | Yes | Yes | — | Yes |
+| `cms:write` | Yes | Yes | Yes | — | — |
+| `cms:publish` | Yes | Yes | — | — | — |
+| `cms:appearance` | Yes | Yes | — | — | — |
+| `cms:redirects` | Yes | Yes | — | — | — |
 
 ## 3. Structural Guards
 

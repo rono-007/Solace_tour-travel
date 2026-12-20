@@ -254,9 +254,9 @@ export async function deleteMediaService(c: Context<AppEnv>, id: string) {
   if (!existing) throw new NotFoundError("Media asset not found.");
 
   const refs = await countMediaReferences(db, id);
-  if (refs.destinations + refs.packages + refs.promotions > 0) {
+  if (refs.destinations + refs.packages + refs.promotions + refs.cmsDocuments > 0) {
     throw new ConflictError(
-      `Cannot delete media asset while referenced by ${refs.destinations} destination(s), ${refs.packages} package(s), and ${refs.promotions} promotion(s).`,
+      `Cannot delete media asset while referenced by ${refs.destinations} destination(s), ${refs.packages} package(s), ${refs.promotions} promotion(s), and ${refs.cmsDocuments} CMS document(s).`,
     );
   }
 

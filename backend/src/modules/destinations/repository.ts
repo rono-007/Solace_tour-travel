@@ -47,6 +47,7 @@ export async function insertCategory(
     caption: input.caption,
     icon: input.icon,
     sortOrder: input.sortOrder,
+    seoJson: JSON.stringify(input.seo ?? {}),
     status: input.status,
     version: 1,
     createdAt: now,
@@ -71,6 +72,7 @@ export async function updateCategoryWithVersion(
     caption: string;
     icon: string;
     sortOrder: number;
+    seoJson: string;
     status: "draft" | "published" | "archived";
     now: number;
   },
@@ -83,6 +85,7 @@ export async function updateCategoryWithVersion(
       caption: values.caption,
       icon: values.icon,
       sortOrder: values.sortOrder,
+      seoJson: values.seoJson,
       status: values.status,
       version: expectedVersion + 1,
       updatedAt: values.now,
@@ -167,6 +170,7 @@ export async function insertDestination(
     summary: input.summary,
     description: input.description,
     coverImageId: input.coverImageId ?? null,
+    seoJson: JSON.stringify(input.seo ?? {}),
     status: input.status,
     version: 1,
     createdAt: now,
@@ -194,6 +198,7 @@ export async function updateDestinationWithVersion(
     summary: string;
     description: string;
     coverImageId: string | null;
+    seoJson: string;
     status: "draft" | "published" | "archived";
     now: number;
   },
@@ -209,6 +214,7 @@ export async function updateDestinationWithVersion(
       summary: values.summary,
       description: values.description,
       coverImageId: values.coverImageId,
+      seoJson: values.seoJson,
       status: values.status,
       version: expectedVersion + 1,
       updatedAt: values.now,

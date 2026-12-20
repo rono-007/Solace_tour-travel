@@ -8,6 +8,7 @@ import { NotFoundError } from "../../utils/errors";
 import { buildPaginationMeta } from "../../utils/pagination";
 import { ok } from "../../utils/response";
 import { slugSchema, uuidSchema } from "../../validators/common";
+import { z } from "../../validators/zod";
 import {
   tourPackageUpdateSchema,
   tourPackageWriteSchema,
@@ -30,8 +31,11 @@ import {
 import {
   archiveTourPackageService,
   createTourPackageService,
+  listTourRevisionsService,
+  previewTourPackageService,
   publishTourPackageService,
   restoreTourPackageService,
+  restoreTourRevisionService,
   softDeleteTourPackageService,
   updateTourPackageService,
 } from "./service";
@@ -239,8 +243,54 @@ export function createAdminToursRoutes() {
     }),
     async (c) => {
       const id = uuidSchema.parse(c.req.param("id"));
-      const updated = await publishTourPackageService(c, id);
+      const updated = await publishTourPackageService(
+        c,
+        id,
+        c.get("staff")?.id ?? null,
+      );
       return ok(c, updated, 200, undefined, "no-store");
+    },
+  );
+
+  router.get("/:id/preview", requirePermission("tours:read"), async (c) => {
+    const id = uuidSchema.parse(c.req.param("id"));
+    const preview = await previewTourPackageService(c, id);
+    return ok(c, preview, 200, undefined, "private, no-store");
+  });
+
+  router.get("/:id/revisions", requirePermission("tours:read"), async (c) => {
+    const id = uuidSchema.parse(c.req.param("id"));
+    const revisions = await listTourRevisionsService(c, id);
+    return ok(c, revisions, 200, undefined, "no-store");
+  });
+
+  router.post(
+    "/:id/revisions/restore",
+    requirePermission("tours:write"),
+    bodyLimitMiddleware(8 * 1024),
+    rateLimitMiddleware({
+      bucket: "admin-write",
+      bindingName: "RL_ADMIN_WRITE",
+      maxRequests: 60,
+      windowSeconds: 60,
+    }),
+    async (c) => {
+      const id = uuidSchema.parse(c.req.param("id"));
+      const body = z
+        .object({
+          revisionId: uuidSchema,
+          version: z.number().int().min(1).optional(),
+        })
+        .strict()
+        .parse(await c.req.json());
+      const restored = await restoreTourRevisionService(
+        c,
+        c.get("staff")!,
+        id,
+        body.revisionId,
+        body.version,
+      );
+      return ok(c, restored, 200, undefined, "no-store");
     },
   );
 

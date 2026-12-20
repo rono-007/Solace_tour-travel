@@ -1,4 +1,5 @@
 import { z } from "./zod";
+import { cmsSeoSchema } from "../modules/cms/schemas";
 import {
   classificationSchema,
   publishStatusSchema,
@@ -83,6 +84,7 @@ const tourPackageBaseObject = z.object({
     )
     .default({}),
   themeKey: themeKeySchema.default("solace"),
+  seo: cmsSeoSchema.optional(),
   isSample: z.boolean().default(true),
   isFeatured: z.boolean().default(false),
   status: publishStatusSchema.default("draft"),
@@ -186,9 +188,12 @@ export const tourPackageUpdateSchema = z
       )
       .optional(),
     themeKey: themeKeySchema.optional(),
+    seo: cmsSeoSchema.optional(),
     isSample: z.boolean().optional(),
     isFeatured: z.boolean().optional(),
     status: publishStatusSchema.optional(),
+    saveAsDraft: z.boolean().optional(),
+    revisionSummary: z.string().trim().max(240).optional(),
   })
   .strict();
 

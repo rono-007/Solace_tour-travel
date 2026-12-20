@@ -21,6 +21,11 @@ export const securityHeadersMiddleware: MiddlewareHandler<AppEnv> = async (
       "Content-Security-Policy",
       "default-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data:;",
     );
+  } else if (path === "/api/v1/admin/login") {
+    c.header(
+      "Content-Security-Policy",
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+    );
   } else if (!path.startsWith("/api/v1/media/")) {
     c.header(
       "Content-Security-Policy",

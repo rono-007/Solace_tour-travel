@@ -17,6 +17,12 @@
   ],
   "components": {
     "securitySchemes": {
+      "SessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "solace_session",
+        "description": "Opaque HttpOnly session cookie issued by POST /api/v1/admin/login."
+      },
       "CloudflareAccess": {
         "type": "apiKey",
         "in": "header",
@@ -314,6 +320,112 @@
             ],
             "default": "solace"
           },
+          "seo": {
+            "type": "object",
+            "properties": {
+              "h1": {
+                "type": "string",
+                "maxLength": 180,
+                "default": ""
+              },
+              "seoTitle": {
+                "type": "string",
+                "maxLength": 160,
+                "default": ""
+              },
+              "metaDescription": {
+                "type": "string",
+                "maxLength": 320,
+                "default": ""
+              },
+              "canonicalUrl": {
+                "type": "string",
+                "maxLength": 400,
+                "default": ""
+              },
+              "ogTitle": {
+                "type": "string",
+                "maxLength": 160,
+                "default": ""
+              },
+              "ogDescription": {
+                "type": "string",
+                "maxLength": 320,
+                "default": ""
+              },
+              "ogImageMediaId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i"
+              },
+              "ogImageUrl": {
+                "type": "string",
+                "maxLength": 400,
+                "default": ""
+              },
+              "noindex": {
+                "type": "boolean",
+                "default": false
+              },
+              "nofollow": {
+                "type": "boolean",
+                "default": false
+              },
+              "includeInSitemap": {
+                "type": "boolean",
+                "default": true
+              },
+              "structuredData": {
+                "type": "object",
+                "properties": {
+                  "schemaType": {
+                    "type": "string",
+                    "enum": [
+                      "WebPage",
+                      "TravelAgency",
+                      "TouristTrip",
+                      "FAQPage",
+                      "CollectionPage"
+                    ],
+                    "default": "WebPage"
+                  },
+                  "organizationName": {
+                    "type": "string",
+                    "maxLength": 140,
+                    "default": "Solace Tours and Travels"
+                  },
+                  "areaServed": {
+                    "type": "string",
+                    "maxLength": 160,
+                    "default": ""
+                  },
+                  "priceRange": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "default": ""
+                  },
+                  "telephone": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "default": ""
+                  },
+                  "sameAs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "maxItems": 10,
+                    "default": []
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
           "isSample": {
             "type": "boolean",
             "default": true
@@ -579,6 +691,112 @@
               "heritage"
             ]
           },
+          "seo": {
+            "type": "object",
+            "properties": {
+              "h1": {
+                "type": "string",
+                "maxLength": 180,
+                "default": ""
+              },
+              "seoTitle": {
+                "type": "string",
+                "maxLength": 160,
+                "default": ""
+              },
+              "metaDescription": {
+                "type": "string",
+                "maxLength": 320,
+                "default": ""
+              },
+              "canonicalUrl": {
+                "type": "string",
+                "maxLength": 400,
+                "default": ""
+              },
+              "ogTitle": {
+                "type": "string",
+                "maxLength": 160,
+                "default": ""
+              },
+              "ogDescription": {
+                "type": "string",
+                "maxLength": 320,
+                "default": ""
+              },
+              "ogImageMediaId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i"
+              },
+              "ogImageUrl": {
+                "type": "string",
+                "maxLength": 400,
+                "default": ""
+              },
+              "noindex": {
+                "type": "boolean",
+                "default": false
+              },
+              "nofollow": {
+                "type": "boolean",
+                "default": false
+              },
+              "includeInSitemap": {
+                "type": "boolean",
+                "default": true
+              },
+              "structuredData": {
+                "type": "object",
+                "properties": {
+                  "schemaType": {
+                    "type": "string",
+                    "enum": [
+                      "WebPage",
+                      "TravelAgency",
+                      "TouristTrip",
+                      "FAQPage",
+                      "CollectionPage"
+                    ],
+                    "default": "WebPage"
+                  },
+                  "organizationName": {
+                    "type": "string",
+                    "maxLength": 140,
+                    "default": "Solace Tours and Travels"
+                  },
+                  "areaServed": {
+                    "type": "string",
+                    "maxLength": 160,
+                    "default": ""
+                  },
+                  "priceRange": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "default": ""
+                  },
+                  "telephone": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "default": ""
+                  },
+                  "sameAs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "maxItems": 10,
+                    "default": []
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
           "isSample": {
             "type": "boolean"
           },
@@ -592,6 +810,13 @@
               "published",
               "archived"
             ]
+          },
+          "saveAsDraft": {
+            "type": "boolean"
+          },
+          "revisionSummary": {
+            "type": "string",
+            "maxLength": 240
           }
         },
         "required": [
@@ -1094,6 +1319,71 @@
         }
       }
     },
+    "/api/v1/cms/site": {
+      "get": {
+        "tags": [
+          "CMS Public"
+        ],
+        "summary": "Get published global appearance, UI copy, templates, and page index",
+        "responses": {
+          "200": {
+            "description": "Published CMS bundle"
+          }
+        }
+      }
+    },
+    "/api/v1/cms/pages/{slug}": {
+      "get": {
+        "tags": [
+          "CMS Public"
+        ],
+        "summary": "Get a published CMS page by slug",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "slug",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published page document"
+          },
+          "404": {
+            "description": "Page not found"
+          }
+        }
+      }
+    },
+    "/api/v1/cms/resolve": {
+      "get": {
+        "tags": [
+          "CMS Public"
+        ],
+        "summary": "Resolve a public path to a redirect rule or published CMS page",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "path",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resolved redirect or page"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/tour-types": {
       "get": {
         "tags": [
@@ -1457,12 +1747,85 @@
         }
       }
     },
+    "/api/v1/admin/login": {
+      "post": {
+        "tags": [
+          "Admin Auth"
+        ],
+        "summary": "Sign in with staff email and password to receive an HttpOnly session cookie",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authenticated; solace_session cookie set"
+          },
+          "401": {
+            "description": "Invalid credentials"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/change-password": {
+      "post": {
+        "tags": [
+          "Admin Auth"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Change password and rotate active staff sessions",
+        "responses": {
+          "200": {
+            "description": "Password updated and session rotated"
+          },
+          "401": {
+            "description": "Invalid password or unauthenticated"
+          }
+        }
+      }
+    },
     "/api/v1/admin/me": {
       "get": {
         "tags": [
           "Admin Auth"
         ],
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "CloudflareAccess": []
           },
@@ -1488,6 +1851,9 @@
         ],
         "security": [
           {
+            "SessionCookie": []
+          },
+          {
             "CloudflareAccess": []
           },
           {
@@ -1512,6 +1878,9 @@
         ],
         "security": [
           {
+            "SessionCookie": []
+          },
+          {
             "CloudflareAccess": []
           },
           {
@@ -1532,6 +1901,9 @@
           "Admin Analytics"
         ],
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "CloudflareAccess": []
           },
@@ -1565,6 +1937,9 @@
           "Admin Users"
         ],
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "CloudflareAccess": []
           },
@@ -1601,6 +1976,9 @@
         ],
         "security": [
           {
+            "SessionCookie": []
+          },
+          {
             "CloudflareAccess": []
           },
           {
@@ -1633,6 +2011,9 @@
           "Admin Tours"
         ],
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "CloudflareAccess": []
           },
@@ -1678,6 +2059,9 @@
         ],
         "security": [
           {
+            "SessionCookie": []
+          },
+          {
             "CloudflareAccess": []
           },
           {
@@ -1712,6 +2096,9 @@
           "Admin Tours"
         ],
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "CloudflareAccess": []
           },
@@ -1748,6 +2135,9 @@
         ],
         "security": [
           {
+            "SessionCookie": []
+          },
+          {
             "CloudflareAccess": []
           },
           {
@@ -1779,6 +2169,9 @@
           "Admin Promotions"
         ],
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "CloudflareAccess": []
           },
@@ -1812,6 +2205,9 @@
         ],
         "security": [
           {
+            "SessionCookie": []
+          },
+          {
             "CloudflareAccess": []
           },
           {
@@ -1835,6 +2231,9 @@
           "Admin Media"
         ],
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "CloudflareAccess": []
           },
@@ -1868,6 +2267,9 @@
           "Admin Media"
         ],
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "CloudflareAccess": []
           },
@@ -1904,6 +2306,9 @@
         ],
         "security": [
           {
+            "SessionCookie": []
+          },
+          {
             "CloudflareAccess": []
           },
           {
@@ -1924,6 +2329,9 @@
           "Admin Enquiries"
         ],
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "CloudflareAccess": []
           },
@@ -1948,6 +2356,9 @@
           "Admin Enquiries"
         ],
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "CloudflareAccess": []
           },
@@ -1980,6 +2391,9 @@
           "Admin Enquiries"
         ],
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "CloudflareAccess": []
           },
@@ -2016,6 +2430,9 @@
         ],
         "security": [
           {
+            "SessionCookie": []
+          },
+          {
             "CloudflareAccess": []
           },
           {
@@ -2050,6 +2467,9 @@
         ],
         "security": [
           {
+            "SessionCookie": []
+          },
+          {
             "CloudflareAccess": []
           },
           {
@@ -2060,6 +2480,571 @@
         "responses": {
           "200": {
             "description": "Audit records"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tours/{id}/preview": {
+      "get": {
+        "tags": [
+          "Admin Tours"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Preview staged draft or live tour package in public format without exposing internal IDs",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preview tour payload"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tours/{id}/revisions": {
+      "get": {
+        "tags": [
+          "Admin Tours"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List immutable revision history for a tour package",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tour revision history"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tours/{id}/revisions/restore": {
+      "post": {
+        "tags": [
+          "Admin Tours"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Restore a historical tour revision as a new revision (staging as draft if live)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revision restored"
+          },
+          "409": {
+            "description": "Version conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/media/{id}/references": {
+      "get": {
+        "tags": [
+          "Admin Media"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Inspect active package, destination, promotion, and CMS references for a media asset",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Media reference details"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/media/{id}/raw": {
+      "get": {
+        "tags": [
+          "Admin Media"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Serve authenticated admin preview of any image including drafts",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image bytes"
+          },
+          "404": {
+            "description": "Asset not found"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cms/documents": {
+      "get": {
+        "tags": [
+          "Admin CMS"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List CMS documents (pages, templates, global appearance, shared UI copy)",
+        "responses": {
+          "200": {
+            "description": "CMS document list"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cms/pages": {
+      "post": {
+        "tags": [
+          "Admin CMS"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create a new CMS page with an initial draft revision",
+        "responses": {
+          "201": {
+            "description": "CMS page created"
+          },
+          "409": {
+            "description": "Slug conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cms/documents/{id}": {
+      "get": {
+        "tags": [
+          "Admin CMS"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get CMS document with current draft and published revision payloads",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CMS document detail"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Admin CMS"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Save a new immutable draft revision with optimistic concurrency check",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft saved"
+          },
+          "409": {
+            "description": "Version conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cms/documents/{id}/preview": {
+      "get": {
+        "tags": [
+          "Admin CMS"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get authenticated draft preview payload for a CMS document",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CMS draft preview"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cms/documents/{id}/publish": {
+      "post": {
+        "tags": [
+          "Admin CMS"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Atomically publish the active or specified immutable CMS revision",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document published"
+          },
+          "409": {
+            "description": "Version conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cms/documents/{id}/archive": {
+      "post": {
+        "tags": [
+          "Admin CMS"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Archive a CMS page document",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document archived"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cms/documents/{id}/revisions": {
+      "get": {
+        "tags": [
+          "Admin CMS"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List immutable revision history for a CMS document",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CMS revision history"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cms/documents/{id}/restore": {
+      "post": {
+        "tags": [
+          "Admin CMS"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Restore an older CMS revision as a new draft revision",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revision restored to draft"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cms/redirects": {
+      "get": {
+        "tags": [
+          "Admin CMS"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List CMS URL redirects",
+        "responses": {
+          "200": {
+            "description": "Redirect rules"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin CMS"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create or update a validated loop-free URL redirect",
+        "responses": {
+          "201": {
+            "description": "Redirect created"
+          },
+          "400": {
+            "description": "Loop or invalid path"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cms/redirects/{id}": {
+      "delete": {
+        "tags": [
+          "Admin CMS"
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "CloudflareAccess": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Delete a CMS redirect rule",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Redirect deleted"
           }
         }
       }

@@ -12,6 +12,7 @@
     "AWS_REGION": "ap-southeast-1",
     "S3_BUCKET": "uploads",
     "MEDIA_KEY_PREFIX": "dev",
+    "ADMIN_AUTH_ENABLED": "false",
     "ALLOWED_ORIGINS": "http://localhost:3000,http://127.0.0.1:3000"
   },
   "d1_databases": [
@@ -53,7 +54,8 @@
         "ENVIRONMENT": "staging",
         "AWS_REGION": "ap-southeast-1",
         "S3_BUCKET": "uploads",
-        "MEDIA_KEY_PREFIX": "staging"
+        "MEDIA_KEY_PREFIX": "staging",
+        "ADMIN_AUTH_ENABLED": "false"
         // Configure ALLOWED_ORIGINS, SITE_URL, MEDIA_ORIGIN, TURNSTILE_ALLOWED_HOSTNAMES
         // and secrets (CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD, AWS_*, RESEND_*) in Cloudflare staging env.
       },
@@ -90,7 +92,8 @@
         "ENVIRONMENT": "production",
         "AWS_REGION": "ap-southeast-1",
         "S3_BUCKET": "uploads",
-        "MEDIA_KEY_PREFIX": "prod"
+        "MEDIA_KEY_PREFIX": "prod",
+        "ADMIN_AUTH_ENABLED": "false"
         // Mandatory before serving production traffic (fail closed if unset):
         // ALLOWED_ORIGINS, CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD, AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY.
       },

@@ -2,7 +2,12 @@
 import { trackAnalyticsEvent } from "../lib/analytics.client";
 import { whatsappLink } from "../lib/whatsapp";
 
-export default function BookingLink({ number, className = "btn" }) {
+export default function BookingLink({
+  number,
+  className = "btn",
+  label = "Book on WhatsApp",
+  unavailableLabel = "WhatsApp unavailable",
+}) {
   const href = whatsappLink(
     number,
     "Hello Solace! I’d like help planning a trip.",
@@ -18,7 +23,7 @@ export default function BookingLink({ number, className = "btn" }) {
         })
       }
     >
-      Book on WhatsApp <b>↗</b>
+      {label} <b>↗</b>
     </a>
   ) : (
     <span
@@ -27,7 +32,7 @@ export default function BookingLink({ number, className = "btn" }) {
       aria-disabled="true"
       title="The agency’s WhatsApp number has not been configured."
     >
-      WhatsApp unavailable
+      {unavailableLabel}
     </span>
   );
 }

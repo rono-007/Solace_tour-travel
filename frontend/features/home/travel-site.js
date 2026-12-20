@@ -8,6 +8,7 @@ import SolaceEmblem from "../../components/solace-emblem";
 import PhilosophyEmblem from "../../components/philosophy-emblem";
 import BookingLink from "../../components/booking-link";
 import SolaceCalendar from "../../components/solace-calendar";
+import SectionRenderer from "../cms/section-renderer";
 import { trackAnalyticsEvent } from "../../lib/analytics.client";
 import { useEffect, useRef, useState } from "react";
 
@@ -123,7 +124,88 @@ const faqs = [
   ],
 ];
 
-export default function TravelSite({ agencyNumber, places, types }) {
+export default function TravelSite({
+  agencyNumber,
+  places,
+  types,
+  cmsPage = null,
+  copy = null,
+}) {
+  const cmsSections = Array.isArray(cmsPage?.content?.sections)
+    ? cmsPage.content.sections
+    : [];
+  const cmsById = Object.fromEntries(cmsSections.map((s) => [s.id, s]));
+  const heroSec =
+    cmsById["home-hero"] || cmsSections.find((s) => s.type === "hero");
+  const destSec =
+    cmsById["home-destinations"] ||
+    cmsSections.find((s) => s.type === "destinationGrid");
+  const journeysSec =
+    cmsById["home-journeys"] ||
+    cmsSections.find((s) => s.type === "tourGrid" && s.props?.mode === "categories");
+  const spotlightSec =
+    cmsById["home-spotlight"] ||
+    cmsSections.find((s) => s.type === "tourGrid" && s.props?.mode === "spotlight");
+  const processSec =
+    cmsById["home-process"] || cmsSections.find((s) => s.type === "statistics");
+  const philosophySec =
+    cmsById["home-philosophy"] ||
+    cmsSections.find((s) => s.type === "imageText");
+  const testimonialsSec =
+    cmsById["home-testimonials"] ||
+    cmsSections.find((s) => s.type === "testimonials");
+  const faqSec =
+    cmsById["home-faq"] || cmsSections.find((s) => s.type === "faq");
+  const ctaSec =
+    cmsById["home-cta"] || cmsSections.find((s) => s.type === "callToAction");
+
+  const handledIds = new Set(
+    [
+      heroSec?.id,
+      destSec?.id,
+      journeysSec?.id,
+      spotlightSec?.id,
+      processSec?.id,
+      philosophySec?.id,
+      testimonialsSec?.id,
+      faqSec?.id,
+      ctaSec?.id,
+    ].filter(Boolean),
+  );
+  const extraSections = cmsSections.filter((s) => !handledIds.has(s.id) && !s.hidden);
+
+  const activeSteps = processSec?.props?.items?.length
+    ? processSec.props.items.map((item, idx) => [
+        item.metric || `0${idx + 1}`,
+        item.tag || "",
+        item.title,
+        item.description,
+        item.emblem || ["brief", "route", "planner"][idx] || "compass",
+      ])
+    : planningSteps.map((s, idx) => [...s, ["brief", "route", "planner"][idx]]);
+
+  const activePhilosophy = philosophySec?.props?.highlights?.length
+    ? philosophySec.props.highlights.map((h) => [
+        h.emblem || "compass",
+        h.title,
+        h.description,
+      ])
+    : philosophyPoints;
+
+  const activeTestimonials = testimonialsSec?.props?.items?.length
+    ? testimonialsSec.props.items.map((t) => ({
+        quote: t.quote,
+        author: t.author,
+        trip: t.trip,
+      }))
+    : testimonials;
+
+  const activeFaqs = faqSec?.props?.items?.length
+    ? faqSec.props.items.map((f) => [f.question, f.answer])
+    : faqs;
+
+  const finderCopy = copy?.finder || {};
+
   const [stepperOpen, setStepperOpen] = useState(false);
   const [destOpen, setDestOpen] = useState(false);
   const [activeCal, setActiveCal] = useState(null);
@@ -246,27 +328,41 @@ export default function TravelSite({ agencyNumber, places, types }) {
   return (
     <>
       <main id="home" ref={main}>
-        <section className="hero">
-          <div className="heroText">
-            <p className="eyebrow">
-              <em /> Welcome to Solace Tours and Travels
-            </p>
-            <h1>Find Your Peace</h1>
-            <p className="intro">
-              Tell us where you’d like to go. We’ll plan the days
-              <br className="desktop" /> around what you love.
-            </p>
-            <BookingLink number={agencyNumber} />
-          </div>
-          <div className="note">
-            Travel more.
-            <br />
-            <span>Worry less.</span>
-            <svg viewBox="0 0 108 15" aria-hidden="true">
-              <path d="M2 12Q36 2 62 7T106 3" />
-            </svg>
-          </div>
-        </section>
+        {!heroSec?.hidden && (
+          <section className="hero">
+            <div className="heroText">
+              <p className="eyebrow">
+                <em /> {heroSec?.props?.eyebrow || "Welcome to Solace Tours and Travels"}
+              </p>
+              <h1>{heroSec?.props?.heading || "Find Your Peace"}</h1>
+              <p className="intro">
+                {heroSec?.props?.subheading ||
+                  "Tell us where you’d like to go. We’ll plan the days around what you love."}
+              </p>
+              <BookingLink
+                number={agencyNumber}
+                label={heroSec?.props?.primaryCtaLabel || "Book on WhatsApp"}
+              />
+            </div>
+            <div className="note">
+              {(heroSec?.props?.handwrittenNote || "Travel more.\nWorry less.")
+                .split("\n")
+                .map((line, idx) =>
+                  idx === 0 ? (
+                    <span key={idx}>{line}</span>
+                  ) : (
+                    <span key={idx}>
+                      <br />
+                      <span>{line}</span>
+                    </span>
+                  ),
+                )}
+              <svg viewBox="0 0 108 15" aria-hidden="true">
+                <path d="M2 12Q36 2 62 7T106 3" />
+              </svg>
+            </div>
+          </section>
+        )}
 
         <form
           className="finder"
@@ -306,7 +402,10 @@ export default function TravelSite({ agencyNumber, places, types }) {
               }}
             >
               <span>
-                Destination<strong>{destination || "Where to?"}</strong>
+                {finderCopy.destinationLabel || "Destination"}
+                <strong>
+                  {destination || finderCopy.destinationPlaceholder || "Where to?"}
+                </strong>
               </span>
               <Icon name="chevron-down" />
             </button>
@@ -375,7 +474,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
               }}
             >
               <span>
-                From
+                {finderCopy.fromDateLabel || "From"}
                 <strong className="date-text">
                   {fromDate ? formatShortDate(fromDate) : "Select date"}
                 </strong>
@@ -415,7 +514,7 @@ export default function TravelSite({ agencyNumber, places, types }) {
               }}
             >
               <span>
-                To
+                {finderCopy.toDateLabel || "To"}
                 <strong className="date-text">
                   {toDate ? formatShortDate(toDate) : "Select date"}
                 </strong>
@@ -551,26 +650,30 @@ export default function TravelSite({ agencyNumber, places, types }) {
           </div>
           <button className="btn search" type="submit">
             <Icon name="search" />
-            Search packages
+            {finderCopy.searchButtonLabel || "Search packages"}
           </button>
         </form>
 
-        <section
-          className="collection wrap"
-          id="packages"
-          tabIndex={-1}
-          ref={packages}
-        >
-          <p className="eyebrow">
-            <em />
-            Popular destinations
-          </p>
-          <div className="heading" data-reveal>
-            <h2>Explore Our Special Packages</h2>
-            <button className="all" onClick={() => selectJourney("")}>
-              View all packages <b><Icon name="arrow-up-right" /></b>
-            </button>
-          </div>
+        {!destSec?.hidden && (
+          <section
+            className="collection wrap"
+            id="packages"
+            tabIndex={-1}
+            ref={packages}
+          >
+            <p className="eyebrow">
+              <em />
+              {destSec?.props?.eyebrow || "Popular destinations"}
+            </p>
+            <div className="heading" data-reveal>
+              <h2>{destSec?.props?.heading || "Explore Our Special Packages"}</h2>
+              <button className="all" onClick={() => selectJourney("")}>
+                {destSec?.props?.clearFilterLabel || "View all packages"}{" "}
+                <b>
+                  <Icon name="arrow-up-right" />
+                </b>
+              </button>
+            </div>
           <p role="status">
             {filter !== null &&
               `${filter ? `${filter} · ` : ""}${matches.length} ${matches.length === 1 ? "package" : "packages"}`}
@@ -600,18 +703,22 @@ export default function TravelSite({ agencyNumber, places, types }) {
             ))}
           </div>
         </section>
+        )}
 
+        {!journeysSec?.hidden && (
         <section className="journeys">
           <div className="wrap">
             <div className="journeys-head" data-reveal>
               <div>
                 <p className="eyebrow">
                   <em />
-                  Travel styles
+                  {journeysSec?.props?.eyebrow || "Travel styles"}
                 </p>
-                <h2>Choose Your Perfect Journey</h2>
+                <h2>{journeysSec?.props?.heading || "Choose Your Perfect Journey"}</h2>
               </div>
-              <p className="journeys-note">Thoughtful ways to travel well.</p>
+              <p className="journeys-note">
+                {journeysSec?.props?.note || "Thoughtful ways to travel well."}
+              </p>
             </div>
             <div className="journeyGrid">
               {types.map(
@@ -643,14 +750,19 @@ export default function TravelSite({ agencyNumber, places, types }) {
             </div>
           </div>
         </section>
+        )}
 
+        {!spotlightSec?.hidden && (
         <section className="spotlight-section wrap" aria-label="Flights and stays">
           <div className="section-head" data-reveal>
             <p className="eyebrow">
               <em />
-              Tailored reservations
+              {spotlightSec?.props?.eyebrow || "Tailored reservations"}
             </p>
-            <h2>Looking for flights or a handpicked stay?</h2>
+            <h2>
+              {spotlightSec?.props?.heading ||
+                "Looking for flights or a handpicked stay?"}
+            </h2>
           </div>
           <div className="spotlight-grid">
             <Link
@@ -697,21 +809,28 @@ export default function TravelSite({ agencyNumber, places, types }) {
             </Link>
           </div>
         </section>
+        )}
 
+        {!processSec?.hidden && (
         <section className="process-section" aria-label="How Solace plans">
           <div className="wrap">
             <div className="process-head" data-reveal>
               <div>
                 <p className="eyebrow">
                   <em />
-                  How it works
+                  {processSec?.props?.eyebrow || "How it works"}
                 </p>
-                <h2>From first thought to boarding pass</h2>
+                <h2>
+                  {processSec?.props?.heading ||
+                    "From first thought to boarding pass"}
+                </h2>
               </div>
-              <p className="process-note">Three calm steps, zero noise.</p>
+              <p className="process-note">
+                {processSec?.props?.note || "Three calm steps, zero noise."}
+              </p>
             </div>
             <ol className="process-rail">
-              {planningSteps.map(([step, tag, title, copy], index) => {
+              {activeSteps.map(([step, tag, title, desc, emblem], index) => {
                 const isActive = activeStep === index;
                 return (
                   <li
@@ -736,13 +855,13 @@ export default function TravelSite({ agencyNumber, places, types }) {
                       </span>
                       <span className="process-stop-meta">
                         <SolaceEmblem
-                          variant={["brief", "route", "planner"][index]}
+                          variant={emblem || ["brief", "route", "planner"][index]}
                           tone="dark"
                         />
                         <span>{tag}</span>
                       </span>
                       <h3>{title}</h3>
-                      <p>{copy}</p>
+                      <p>{desc}</p>
                     </button>
                   </li>
                 );
@@ -750,35 +869,41 @@ export default function TravelSite({ agencyNumber, places, types }) {
             </ol>
           </div>
         </section>
+        )}
 
+        {!philosophySec?.hidden && (
         <section className="philosophy-section wrap" aria-label="Why Solace">
           <div className="philosophy-grid">
             <div className="philosophy-media" data-reveal>
               <div className="philosophy-photo">
                 <Media
                   image={{
-                    url: "/assets/coastal-walk.webp",
-                    alt: "Travellers walking a coastal trail",
+                    url: philosophySec?.props?.image?.url || "/assets/coastal-walk.webp",
+                    alt:
+                      philosophySec?.props?.image?.alt ||
+                      "Travellers walking a coastal trail",
+                    ...(philosophySec?.props?.image || {}),
                   }}
                   sizes="(max-width: 900px) 92vw, 520px"
                 />
-                <p className="philosophy-note">Unhurried by design.</p>
+                <p className="philosophy-note">
+                  {philosophySec?.props?.photoCaption || "Unhurried by design."}
+                </p>
               </div>
             </div>
 
             <div className="philosophy-content" data-reveal>
               <p className="eyebrow">
                 <em />
-                Why Solace
+                {philosophySec?.props?.eyebrow || "Why Solace"}
               </p>
-              <h2>Travel without the noise</h2>
+              <h2>{philosophySec?.props?.heading || "Travel without the noise"}</h2>
               <p className="philosophy-lead">
-                We plan fewer, better days—leaving room for slow mornings, local
-                discoveries, and calm logistics handled quietly behind the
-                scenes.
+                {philosophySec?.props?.lead ||
+                  "We plan fewer, better days—leaving room for slow mornings, local discoveries, and calm logistics handled quietly behind the scenes."}
               </p>
               <div className="philosophy-list">
-                {philosophyPoints.map(([variant, title, desc]) => (
+                {activePhilosophy.map(([variant, title, desc]) => (
                   <div key={title} className="philosophy-item">
                     <PhilosophyEmblem variant={variant} />
                     <h3>{title}</h3>
@@ -789,7 +914,9 @@ export default function TravelSite({ agencyNumber, places, types }) {
             </div>
           </div>
         </section>
+        )}
 
+        {!testimonialsSec?.hidden && (
         <section
           className="testimonials-section"
           aria-label="Traveler testimonials"
@@ -798,19 +925,21 @@ export default function TravelSite({ agencyNumber, places, types }) {
             <div className="section-head" data-reveal>
               <p className="eyebrow">
                 <em />
-                Traveler notes
+                {testimonialsSec?.props?.eyebrow || "Traveler notes"}
               </p>
-              <h2>Words from recent journeys</h2>
+              <h2>
+                {testimonialsSec?.props?.heading || "Words from recent journeys"}
+              </h2>
             </div>
           </div>
 
           <div className="marquee-viewport" tabIndex={0} aria-label="Scroll traveller stories" role="region">
             <div className="marquee-track">
-              {[...testimonials, ...testimonials].map((item, index) => (
+              {[...activeTestimonials, ...activeTestimonials].map((item, index) => (
                 <article
                   key={`${item.author}-${index}`}
                   className="testimonial-card"
-                  aria-hidden={index >= testimonials.length}
+                  aria-hidden={index >= activeTestimonials.length}
                 >
                   <blockquote>“{item.quote}”</blockquote>
                   <div className="testimonial-author">
@@ -822,7 +951,9 @@ export default function TravelSite({ agencyNumber, places, types }) {
             </div>
           </div>
         </section>
+        )}
 
+        {!faqSec?.hidden && (
         <section
           className="faq-section wrap"
           aria-label="Frequently asked questions"
@@ -831,17 +962,17 @@ export default function TravelSite({ agencyNumber, places, types }) {
             <div className="faq-intro" data-reveal>
               <p className="eyebrow">
                 <em />
-                Common questions
+                {faqSec?.props?.eyebrow || "Common questions"}
               </p>
-              <h2>Before you enquire</h2>
+              <h2>{faqSec?.props?.heading || "Before you enquire"}</h2>
               <p>
-                Everything you need to know about how Solace tailors routes,
-                stays, and bookings.
+                {faqSec?.props?.lead ||
+                  "Everything you need to know about how Solace tailors routes, stays, and bookings."}
               </p>
             </div>
 
             <div className="faq-list" data-reveal>
-              {faqs.map(([question, answer]) => (
+              {activeFaqs.map(([question, answer]) => (
                 <details key={question} className="faq-item">
                   <summary>
                     <span>{question}</span>
@@ -853,23 +984,46 @@ export default function TravelSite({ agencyNumber, places, types }) {
             </div>
           </div>
         </section>
+        )}
 
+        {extraSections.length > 0 && (
+          <SectionRenderer
+            sections={extraSections}
+            places={places}
+            types={types}
+            agencyNumber={agencyNumber}
+            copy={copy}
+          />
+        )}
+
+        {!ctaSec?.hidden && (
         <section className="cta-section wrap" aria-label="Custom trip enquiry">
           <div className="cta-banner" data-reveal>
-            <Scene photo="sunset" sizes="(max-width: 1410px) 88vw, 1240px" />
-            <h2>Have another destination in mind?</h2>
+            <Scene
+              photo="sunset"
+              sizes="(max-width: 1410px) 88vw, 1240px"
+            />
+            <h2>{ctaSec?.props?.heading || "Have another destination in mind?"}</h2>
             <p className="cta-copy">
-              Tell us where you’re dreaming of going—we’ll shape a custom route
-              from scratch around your dates and travel style.
+              {ctaSec?.props?.copy ||
+                "Tell us where you’re dreaming of going—we’ll shape a custom route from scratch around your dates and travel style."}
             </p>
             <div className="cta-actions">
-              <BookingLink number={agencyNumber} />
-              <Link href="/hotels" className="cta-secondary">
-                Enquire about stays <Icon name="arrow-up-right" />
+              <BookingLink
+                number={agencyNumber}
+                label={ctaSec?.props?.primaryCtaLabel || "Book on WhatsApp"}
+              />
+              <Link
+                href={ctaSec?.props?.secondaryCtaHref || "/hotels"}
+                className="cta-secondary"
+              >
+                {ctaSec?.props?.secondaryCtaLabel || "Enquire about stays"}{" "}
+                <Icon name="arrow-up-right" />
               </Link>
             </div>
           </div>
         </section>
+        )}
       </main>
     </>
   );

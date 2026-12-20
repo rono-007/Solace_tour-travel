@@ -18,6 +18,7 @@ export const tourCategories = sqliteTable(
     caption: text("caption").notNull().default(""),
     icon: text("icon").notNull().default("compass"),
     sortOrder: integer("sort_order").notNull().default(0),
+    seoJson: text("seo_json").notNull().default("{}"),
     status: text("status").notNull().default("published"),
     version: integer("version").notNull().default(1),
     createdAt: integer("created_at")
@@ -51,6 +52,7 @@ export const destinations = sqliteTable(
     coverImageId: text("cover_image_id").references(() => mediaAssets.id, {
       onDelete: "restrict",
     }),
+    seoJson: text("seo_json").notNull().default("{}"),
     status: text("status").notNull().default("draft"),
     version: integer("version").notNull().default(1),
     createdAt: integer("created_at")
@@ -98,6 +100,8 @@ export const tourPackages = sqliteTable(
     exclusionsJson: text("exclusions_json").notNull().default("[]"),
     galleryJson: text("gallery_json").notNull().default("[]"),
     additionalInfoJson: text("additional_info_json").notNull().default("{}"),
+    seoJson: text("seo_json").notNull().default("{}"),
+    draftJson: text("draft_json"),
     coverImageId: text("cover_image_id").references(() => mediaAssets.id, {
       onDelete: "restrict",
     }),

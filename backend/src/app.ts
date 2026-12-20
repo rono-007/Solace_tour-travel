@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { createAdminCmsRoutes, createPublicCmsRoutes } from "./modules/cms/routes";
 import { validateEnv } from "./config/env";
 import { corsMiddleware } from "./middleware/cors";
 import { errorHandler } from "./middleware/error-handler";
@@ -99,6 +100,7 @@ export function createApp() {
 
   // Public APIs
   v1.route("/", createPublicToursRoutes());
+  v1.route("/cms", createPublicCmsRoutes());
   v1.route("/special-packages", createPublicPromotionsRoutes());
   v1.route("/enquiries", createPublicEnquiriesRoutes());
   v1.route("/media", createPublicMediaRoutes());
@@ -107,6 +109,7 @@ export function createApp() {
 
   // Protected Admin APIs (default-deny RBAC inside each module)
   v1.route("/admin", createAuthRoutes());
+  v1.route("/admin/cms", createAdminCmsRoutes());
   v1.route("/admin/users", createUsersRoutes());
   v1.route("/admin/tours", createAdminToursRoutes());
   v1.route("/admin/destinations", createAdminDestinationsRoutes());

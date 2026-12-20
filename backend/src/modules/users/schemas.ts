@@ -7,6 +7,7 @@ export const createUserSchema = z
     name: z.string().trim().min(2).max(120),
     roleSlug: z.enum(ASSIGNABLE_ROLE_SLUGS),
     isActive: z.boolean().default(true),
+    password: z.string().min(12).max(256).optional(),
   })
   .strict();
 
@@ -16,6 +17,7 @@ export const updateUserSchema = z
     name: z.string().trim().min(2).max(120).optional(),
     roleSlug: z.enum(ASSIGNABLE_ROLE_SLUGS).optional(),
     isActive: z.boolean().optional(),
+    password: z.string().min(12).max(256).optional(),
   })
   .strict();
 

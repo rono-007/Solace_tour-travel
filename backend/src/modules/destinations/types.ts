@@ -8,6 +8,7 @@ export interface AdminCategoryDto {
   caption: string;
   icon: string;
   sortOrder: number;
+  seo: Record<string, unknown>;
   status: string;
   version: number;
   createdAt: number;
@@ -25,6 +26,7 @@ export interface AdminDestinationDto {
   summary: string;
   description: string;
   coverImageId: string | null;
+  seo: Record<string, unknown>;
   status: string;
   version: number;
   createdAt: number;

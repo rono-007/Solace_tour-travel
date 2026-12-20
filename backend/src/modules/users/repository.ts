@@ -96,6 +96,8 @@ export async function insertUser(
     name: string;
     roleId: string;
     isActive: number;
+    passwordHash?: string | null;
+    passwordUpdatedAt?: number | null;
     now: number;
   },
 ) {
@@ -105,6 +107,8 @@ export async function insertUser(
     name: values.name,
     roleId: values.roleId,
     isActive: values.isActive,
+    passwordHash: values.passwordHash ?? null,
+    passwordUpdatedAt: values.passwordUpdatedAt ?? null,
     tokenValidAfter: 0,
     version: 1,
     createdAt: values.now,
@@ -120,16 +124,27 @@ export async function atomicUpdateUser(
     roleId: string;
     isActive: number;
     tokenValidAfter: number;
+    passwordHash?: string | null;
+    passwordUpdatedAt?: number | null;
     expectedVersion: number;
     now: number;
     protectLastSuperAdmin: boolean;
   },
 ): Promise<{ id: string; version: number } | null> {
+  const passwordSetClause =
+    params.passwordHash !== undefined
+      ? ", password_hash = ?, password_updated_at = ?"
+      : "";
+  const passwordBinds =
+    params.passwordHash !== undefined
+      ? [params.passwordHash, params.passwordUpdatedAt ?? params.now]
+      : [];
+
   if (params.protectLastSuperAdmin) {
     return d1
       .prepare(
         `UPDATE users
-         SET name = ?, role_id = ?, is_active = ?, token_valid_after = ?, version = version + 1, updated_at = ?
+         SET name = ?, role_id = ?, is_active = ?, token_valid_after = ?, version = version + 1, updated_at = ?${passwordSetClause}
          WHERE id = ? AND version = ? AND deleted_at IS NULL
            AND (
              SELECT COUNT(*)
@@ -145,6 +160,7 @@ export async function atomicUpdateUser(
         params.isActive,
         params.tokenValidAfter,
         params.now,
+        ...passwordBinds,
         params.id,
         params.expectedVersion,
         params.id,
@@ -155,7 +171,7 @@ export async function atomicUpdateUser(
   return d1
     .prepare(
       `UPDATE users
-       SET name = ?, role_id = ?, is_active = ?, token_valid_after = ?, version = version + 1, updated_at = ?
+       SET name = ?, role_id = ?, is_active = ?, token_valid_after = ?, version = version + 1, updated_at = ?${passwordSetClause}
        WHERE id = ? AND version = ? AND deleted_at IS NULL
        RETURNING id, version`,
     )
@@ -165,6 +181,7 @@ export async function atomicUpdateUser(
       params.isActive,
       params.tokenValidAfter,
       params.now,
+      ...passwordBinds,
       params.id,
       params.expectedVersion,
     )

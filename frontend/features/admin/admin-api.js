@@ -1,0 +1,67 @@
+"use client";
+
+export class AdminApiError extends Error {
+  constructor(message, status, code, fields) {
+    super(message);
+    this.status = status;
+    this.code = code || "API_ERROR";
+    this.fields = fields || null;
+  }
+}
+
+export async function adminApi(path, options = {}) {
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+
+  const headers = new Headers(options.headers || {});
+  if (!isFormData && options.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const res = await fetch(`/api/admin${cleanPath}`, {
+    ...options,
+    credentials: "include",
+    headers,
+    body:
+      !isFormData && options.body && typeof options.body !== "string"
+        ? JSON.stringify(options.body)
+        : options.body,
+  });
+
+  let json = null;
+  const contentType = res.headers.get("content-type") || "";
+  if (contentType.includes("application/json")) {
+    json = await res.json().catch(() => null);
+  }
+
+  if (!res.ok) {
+    const err = json?.error;
+    const fieldMsg = err?.fields
+      ? Object.entries(err.fields)
+          .map(([k, msgs]) => `${k}: ${(msgs || []).join(", ")}`)
+          .join("; ")
+      : "";
+    throw new AdminApiError(
+      fieldMsg ? `${err?.message || "Validation failed"} (${fieldMsg})` : err?.message || `Request failed (${res.status})`,
+      res.status,
+      err?.code,
+      err?.fields,
+    );
+  }
+
+  return json?.data ?? json;
+}
+
+export async function triggerFrontendRevalidate(path) {
+  try {
+    await fetch("/api/admin/revalidate", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: path || "/" }),
+    });
+  } catch {
+    /* Non-blocking cache invalidation */
+  }
+}

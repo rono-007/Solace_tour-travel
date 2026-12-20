@@ -1,11 +1,13 @@
 import type { MiddlewareHandler } from "hono";
+import { getCookie } from "hono/cookie";
 import { and, eq, isNull } from "drizzle-orm";
 import { importJWK, jwtVerify } from "jose";
 import {
+  isAdminAuthEnabled,
   isNonDevEnvironment,
   requireAccessConfig,
 } from "../config/env";
-import { createDb } from "../database/client";
+import { createDb, type AppDatabase } from "../database/client";
 import {
   permissions,
   rolePermissions,
@@ -13,10 +15,13 @@ import {
   users,
 } from "../database/schema";
 import { normalizeRoleSlug } from "../modules/auth/policy";
+import { findActiveStaffSessionByTokenHash } from "../modules/auth/repository";
 import { recordAuditSafe } from "../modules/audit/service";
 import type { AppBindings, AppEnv, AuthStaff, StaffRoleSlug } from "../types/env";
-import { base64UrlDecode, verifyHs256Jwt } from "../utils/crypto";
+import { base64UrlDecode, sha256Hex, verifyHs256Jwt } from "../utils/crypto";
 import { ForbiddenError, UnauthorizedError } from "../utils/errors";
+
+const SESSION_COOKIE_NAME = "solace_session";
 
 interface JwkKey {
   kid: string;
@@ -236,8 +241,100 @@ async function loadAndVerifyStaffUser(
   };
 }
 
+async function loadBypassStaffContext(db: AppDatabase): Promise<AuthStaff> {
+  // Prefer an active provisioned super_admin (or any active staff row) so FK references stay valid
+  const activeUsers = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      name: users.name,
+      roleId: roles.id,
+      roleSlug: roles.slug,
+    })
+    .from(users)
+    .innerJoin(roles, eq(users.roleId, roles.id))
+    .where(and(eq(users.isActive, 1), isNull(users.deletedAt)))
+    .limit(10);
+
+  const selected =
+    activeUsers.find((u) => normalizeRoleSlug(u.roleSlug) === "super_admin") ??
+    activeUsers[0];
+
+  const allPerms = await db.select({ code: permissions.code }).from(permissions);
+  const permCodes = allPerms.map((p) => p.code);
+
+  if (selected) {
+    const role = selected.roleSlug as StaffRoleSlug;
+    return {
+      id: selected.id,
+      email: selected.email,
+      name: selected.name,
+      role,
+      canonicalRole: normalizeRoleSlug(role),
+      permissions: permCodes,
+      authMethod: "auth-bypass",
+    };
+  }
+
+  return {
+    id: "00000000-0000-4000-8000-000000000000",
+    email: "admin-bypass@solace.local",
+    name: "Temporary Admin (Auth Disabled)",
+    role: "super_admin",
+    canonicalRole: "super_admin",
+    permissions: permCodes,
+    authMethod: "auth-bypass",
+  };
+}
+
 export const authenticateStaff: MiddlewareHandler<AppEnv> = async (c, next) => {
   const db = createDb(c.env.DB);
+  const sessionToken = getCookie(c, SESSION_COOKIE_NAME);
+
+  if (sessionToken) {
+    const tokenHash = await sha256Hex(sessionToken);
+    const session = await findActiveStaffSessionByTokenHash(db, tokenHash);
+    if (!session) {
+      await recordAuditSafe(c, db, {
+        action: "auth.failure",
+        resourceType: "auth_session",
+        resourceId: c.req.path,
+        result: "failure",
+        actorEmail: "session-cookie",
+        actorRole: "unauthenticated",
+        changes: { reason: "invalid_or_expired_session", method: "session-cookie" },
+      });
+      throw new UnauthorizedError("Invalid or expired session. Please sign in again.");
+    }
+
+    const loaded = await loadAndVerifyStaffUser(c.env, {
+      email: session.email,
+      iat: session.createdAt,
+      authMethod: "session-cookie",
+    });
+
+    if (!loaded.staff) {
+      await recordAuditSafe(c, db, {
+        action: "auth.failure",
+        resourceType: "auth_session",
+        resourceId: loaded.userId || c.req.path,
+        result: "failure",
+        actorId: loaded.userId ?? null,
+        actorEmail: session.email,
+        actorRole: "unauthenticated",
+        changes: { reason: loaded.reason, method: "session-cookie" },
+      });
+      if (loaded.reason === "session_revoked") {
+        throw new UnauthorizedError("Session has been revoked. Please sign in again.");
+      }
+      throw new ForbiddenError("Staff account is not provisioned or inactive.");
+    }
+
+    c.set("staff", loaded.staff);
+    await next();
+    return;
+  }
+
   const accessToken = c.req.header("CF-Access-Jwt-Assertion");
 
   if (accessToken) {
@@ -353,9 +450,11 @@ export const authenticateStaff: MiddlewareHandler<AppEnv> = async (c, next) => {
     return;
   }
 
-  // Fail closed when staging/production has not configured Access team domain + AUD
-  if (isNonDevEnvironment(c.env)) {
-    requireAccessConfig(c.env);
+  if (!isAdminAuthEnabled(c.env)) {
+    const bypassStaff = await loadBypassStaffContext(db);
+    c.set("staff", bypassStaff);
+    await next();
+    return;
   }
 
   await recordAuditSafe(c, db, {

@@ -3,9 +3,10 @@ import {
   classificationSchema,
   publishStatusSchema,
   slugSchema,
+  uuidSchema,
 } from "../../validators/common";
-import { uuidSchema } from "../../validators/common";
 import { z } from "../../validators/zod";
+import { cmsSeoSchema } from "../cms/schemas";
 
 export const destinationWriteSchema = z
   .object({
@@ -17,6 +18,7 @@ export const destinationWriteSchema = z
     summary: z.string().trim().min(1).max(320),
     description: z.string().trim().min(1).max(4000),
     coverImageId: uuidSchema.nullable().optional(),
+    seo: cmsSeoSchema.optional(),
     status: publishStatusSchema.default("draft"),
   })
   .strict();
@@ -41,6 +43,7 @@ export const categoryWriteSchema = z
     caption: z.string().trim().max(240).default(""),
     icon: slugSchema.default("compass"),
     sortOrder: z.number().int().min(0).max(1000).default(0),
+    seo: cmsSeoSchema.optional(),
     status: publishStatusSchema.default("published"),
   })
   .strict();

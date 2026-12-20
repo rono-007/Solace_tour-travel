@@ -11,6 +11,7 @@ import { ok } from "../../utils/response";
 import { uuidSchema } from "../../validators/common";
 import { formatMediaDto } from "./mapper";
 import {
+  countMediaReferences,
   findMediaById,
   findPublishedMediaById,
   listMediaAssets,
@@ -114,7 +115,40 @@ export function createAdminMediaRoutes() {
     const db = createDb(c.env.DB);
     const row = await findMediaById(db, id);
     if (!row) throw new NotFoundError("Media asset not found.");
-    return ok(c, formatMediaDto(row), 200, undefined, "no-store");
+    const refs = await countMediaReferences(db, id);
+    return ok(
+      c,
+      { ...formatMediaDto(row), references: refs },
+      200,
+      undefined,
+      "no-store",
+    );
+  });
+
+  router.get("/:id/references", requirePermission("media:read"), async (c) => {
+    const id = uuidSchema.parse(c.req.param("id"));
+    const db = createDb(c.env.DB);
+    const row = await findMediaById(db, id);
+    if (!row) throw new NotFoundError("Media asset not found.");
+    const refs = await countMediaReferences(db, id);
+    return ok(c, refs, 200, undefined, "no-store");
+  });
+
+  router.get("/:id/raw", requirePermission("media:read"), async (c) => {
+    const id = uuidSchema.parse(c.req.param("id"));
+    const db = createDb(c.env.DB);
+    const asset = await findMediaById(db, id);
+    if (!asset) throw new NotFoundError("Media asset not found.");
+    const stored = await retrieveImageObject(c.env, asset.objectKey);
+    if (!stored) throw new NotFoundError("Media content is unavailable.");
+    return new Response(stored.body as BodyInit, {
+      status: 200,
+      headers: {
+        "Content-Type": asset.mimeType || stored.contentType,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
   });
 
   router.post(

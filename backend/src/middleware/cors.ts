@@ -13,12 +13,16 @@ export const corsMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.header("Vary", "Origin");
 
   if (origin) {
-    const isAllowed = allowed.has(origin) && (!restrictedEnv || origin.startsWith("https://"));
+    const requestOrigin = new URL(c.req.url).origin;
+    const isSameOrigin = origin === requestOrigin;
+    const isAllowed =
+      isSameOrigin ||
+      (allowed.has(origin) && (!restrictedEnv || origin.startsWith("https://")));
     if (!isAllowed) {
       if (!SAFE_METHODS.has(c.req.method) || c.req.method === "OPTIONS") {
         return fail(c, 403, "FORBIDDEN_ORIGIN", "Request origin is not allowed.");
       }
-    } else {
+    } else if (!isSameOrigin) {
       c.header("Access-Control-Allow-Origin", origin);
       c.header("Access-Control-Allow-Credentials", "true");
       c.header(
