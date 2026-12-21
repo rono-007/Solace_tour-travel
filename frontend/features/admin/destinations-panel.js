@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import { useAdminBreadcrumb } from "./admin-context";
 import MediaPickerModal from "./media-picker";
 import RevalidatePendingBanner from "./revalidate-banner";
 import SeoFieldsEditor, { EMPTY_SEO } from "./seo-fields";
@@ -49,11 +50,22 @@ export default function DestinationsPanel({ staff }) {
   const [notice, setNotice] = useState("");
   const [pendingRevalidate, setPendingRevalidate] = useState(null);
 
+  useAdminBreadcrumb(
+    "Destinations",
+    tab === "categories"
+      ? catForm.id
+        ? catForm.label || "Edit Category"
+        : "Tour Categories"
+      : destForm.id
+        ? destForm.name || "Edit Destination"
+        : "All Destinations"
+  );
+
   async function loadData() {
     setError("");
     try {
       const [d, c] = await Promise.all([
-        adminApi(`/destinations?limit=100&includeDeleted=${showDeleted}`),
+        adminApi(`/destinations?limit=50&includeDeleted=${showDeleted}`),
         adminApi("/destinations/categories"),
       ]);
       setDestinations(Array.isArray(d) ? d : []);

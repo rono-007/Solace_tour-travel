@@ -89,6 +89,7 @@ export const emailOutbox = sqliteTable(
     bodyText: text("body_text").notNull(),
     state: text("state").notNull().default("pending"),
     attemptCount: integer("attempt_count").notNull().default(0),
+    deliveryGeneration: integer("delivery_generation").notNull().default(1),
     maxAttempts: integer("max_attempts").notNull().default(5),
     nextAttemptAt: integer("next_attempt_at").notNull(),
     processingStartedAt: integer("processing_started_at"),

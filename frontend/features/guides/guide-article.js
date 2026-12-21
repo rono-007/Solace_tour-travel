@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { getPublicConfig } from "../../lib/config.server";
+import { buildGuideJsonLd, JsonLdScript } from "../cms/json-ld";
 import { getDestinations, getPlans, getTypes } from "../tours/catalogue.server";
 import styles from "./guides.module.css";
 
@@ -12,15 +14,27 @@ async function relatedTrip(guide) {
   const { plans } = await getPlans(guide.type, place.slug);
   const path = `/tours/${guide.type}/${place.slug}`;
   const plan = plans.find((item) => item.slug === guide.plan);
-  return plan
-    ? { href: plan.canonicalPath || `${path}/${plan.slug}`, label: plan.title }
-    : { href: path, label: `Explore tours in ${place.name}` };
+  return {
+    destinationHref: path,
+    destinationLabel: `All ${place.name} tour packages`,
+    planHref: plan ? plan.canonicalPath || `${path}/${plan.slug}` : path,
+    planLabel: plan ? `Explore ${plan.title} (${plan.days} Days)` : `Explore tours in ${place.name}`,
+  };
 }
 
 export default async function GuideArticle({ guide }) {
-  const trip = await relatedTrip(guide).catch(() => null);
+  const [trip, publicConfig] = await Promise.all([
+    relatedTrip(guide).catch(() => null),
+    getPublicConfig().catch(() => ({ siteUrl: "" })),
+  ]);
+  const jsonLd = buildGuideJsonLd({
+    guide,
+    siteUrl: publicConfig.siteUrl || "",
+  });
+
   return (
     <main className="catalogue wrap">
+      <JsonLdScript data={jsonLd} />
       <Link href="/travel-guides">← Travel guides</Link>
       <article className={styles.article}>
         <h1>{guide.title}</h1>
@@ -31,9 +45,16 @@ export default async function GuideArticle({ guide }) {
             <p>{section.text}</p>
           </section>
         ))}
-        <Link className={styles.tripLink} href={trip?.href || "/tours"}>
-          {trip?.label || "Browse tour packages"} ↗
-        </Link>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", marginTop: "2rem" }}>
+          <Link className={styles.tripLink} href={trip?.planHref || "/tours"} style={{ marginTop: 0 }}>
+            {trip?.planLabel || "Browse tour packages"} ↗
+          </Link>
+          {trip?.destinationHref && (
+            <Link className={styles.tripLink} href={trip.destinationHref} style={{ marginTop: 0 }}>
+              {trip.destinationLabel} ↗
+            </Link>
+          )}
+        </div>
       </article>
     </main>
   );

@@ -1233,4 +1233,281 @@ describe("hardening regression suite (Phases 2-14)", () => {
     expect(planJson.data.version).toBeUndefined();
     expect(planJson.data.travellerRules).toBeDefined();
   });
+
+  it("prevents profile edits from rolling back tokenValidAfter and enforces DB monotonicity", async () => {
+    const app = createApp();
+    const { bindings, sqlite } = createTestBindings();
+    const superToken = await issueStaffToken("superAdmin");
+    const staleEditorToken = await issueStaffToken("editor");
+
+    // 1. Revoke editor sessions -> must bump version and set token_valid_after
+    const revokeRes = await app.fetch(
+      new Request(
+        `http://localhost/api/v1/admin/users/${TEST_USERS.editor.id}/revoke-sessions`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${superToken}` },
+        },
+      ),
+      bindings,
+    );
+    expect(revokeRes.status).toBe(200);
+
+    const afterRevoke = sqlite
+      .prepare("SELECT version, token_valid_after FROM users WHERE id = ?")
+      .get(TEST_USERS.editor.id) as { version: number; token_valid_after: number };
+    expect(afterRevoke.version).toBe(2);
+    expect(afterRevoke.token_valid_after).toBeGreaterThan(0);
+
+    // 2. Concurrent profile update carrying stale version=1 must fail with 409
+    const stalePatch = await app.fetch(
+      new Request(
+        `http://localhost/api/v1/admin/users/${TEST_USERS.editor.id}`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${superToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ version: 1, name: "Stale Name" }),
+        },
+      ),
+      bindings,
+    );
+    expect(stalePatch.status).toBe(409);
+
+    // 3. Fresh profile-only update preserves token_valid_after so revoked token stays rejected
+    const freshPatch = await app.fetch(
+      new Request(
+        `http://localhost/api/v1/admin/users/${TEST_USERS.editor.id}`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${superToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ version: afterRevoke.version, name: "Updated Name" }),
+        },
+      ),
+      bindings,
+    );
+    expect(freshPatch.status).toBe(200);
+
+    const afterProfile = sqlite
+      .prepare("SELECT version, token_valid_after FROM users WHERE id = ?")
+      .get(TEST_USERS.editor.id) as { version: number; token_valid_after: number };
+    expect(afterProfile.token_valid_after).toBe(afterRevoke.token_valid_after);
+
+    const rejectedRes = await app.fetch(
+      new Request("http://localhost/api/v1/admin/me", {
+        headers: { Authorization: `Bearer ${staleEditorToken}` },
+      }),
+      bindings,
+    );
+    expect(rejectedRes.status).toBe(401);
+
+    // 4. DB trigger blocks any attempt to move token_valid_after backwards
+    expect(() =>
+      sqlite
+        .prepare("UPDATE users SET token_valid_after = 0 WHERE id = ?")
+        .run(TEST_USERS.editor.id),
+    ).toThrow(/token_valid_after cannot move backwards/);
+  });
+
+  it("keeps email Idempotency-Key stable across automatic retries, rotates on manual retry, and avoids contradictory events on lost lease", async () => {
+    const app = createApp();
+    const { bindings, sqlite } = createTestBindings({
+      RESEND_API_KEY: "re_test_key",
+      EMAIL_FROM: "noreply@solace.test",
+      EMAIL_TO: "ops@solace.test",
+    });
+    const adminToken = await issueStaffToken("admin");
+    const now = Math.floor(Date.now() / 1000);
+    const enquiryId = "11111111-1111-4111-8111-999999990001";
+    const outboxId = "22222222-2222-4222-8222-999999990001";
+
+    sqlite
+      .prepare(
+        `INSERT INTO enquiries (id, service, channel, idempotency_key, request_hash, contact_email, payload_json, retention_expires_at, created_at, updated_at)
+         VALUES (?, 'tour', 'email', 'idem-1', 'hash-1', 'guest@solace.test', '{}', ?, ?, ?)`,
+      )
+      .run(enquiryId, now + 86400, now, now);
+
+    sqlite
+      .prepare(
+        `INSERT INTO email_outbox (id, enquiry_id, recipient, reply_to, subject, body_text, state, attempt_count, delivery_generation, max_attempts, next_attempt_at, created_at, updated_at)
+         VALUES (?, ?, 'ops@solace.test', 'guest@solace.test', 'Subject', 'Body', 'pending', 0, 1, 5, ?, ?, ?)`,
+      )
+      .run(outboxId, enquiryId, now - 10, now, now);
+
+    const seenKeys: string[] = [];
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (_url, init) => {
+        const headers = new Headers(init?.headers);
+        seenKeys.push(headers.get("Idempotency-Key") || "");
+        if (seenKeys.length === 1) {
+          return new Response(JSON.stringify({ name: "internal_error" }), {
+            status: 500,
+          });
+        }
+        return new Response(JSON.stringify({ id: "re_msg_123" }), { status: 200 });
+      });
+
+    // Attempt 1 fails with 500 -> scheduled retry
+    const batch1 = await processEmailOutboxBatch(bindings);
+    expect(batch1).toEqual({ claimed: 1, sent: 0, retried: 1, failed: 0 });
+
+    // Force due immediately for automatic retry attempt 2
+    sqlite
+      .prepare("UPDATE email_outbox SET next_attempt_at = ? WHERE id = ?")
+      .run(now - 5, outboxId);
+
+    const batch2 = await processEmailOutboxBatch(bindings);
+    expect(batch2).toEqual({ claimed: 1, sent: 1, retried: 0, failed: 0 });
+    expect(seenKeys).toEqual([
+      `solace-enquiry-${enquiryId}-g1`,
+      `solace-enquiry-${enquiryId}-g1`,
+    ]);
+
+    // Simulate permanent failure -> manual retry must rotate delivery_generation (-g2)
+    sqlite
+      .prepare(
+        "UPDATE email_outbox SET state = 'failed', attempt_count = 5, provider_message_id = NULL WHERE id = ?",
+      )
+      .run(outboxId);
+
+    const manualRetry = await app.fetch(
+      new Request(`http://localhost/api/v1/admin/enquiries/outbox/${outboxId}/retry`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${adminToken}` },
+      }),
+      bindings,
+    );
+    expect(manualRetry.status).toBe(200);
+
+    const batch3 = await processEmailOutboxBatch(bindings);
+    expect(batch3.sent).toBe(1);
+    expect(seenKeys[2]).toBe(`solace-enquiry-${enquiryId}-g2`);
+
+    // Simulate lost lease mid-send: no contradictory 'sent' event written and sent=0
+    const enquiryId2 = "11111111-1111-4111-8111-999999990002";
+    const outboxId2 = "22222222-2222-4222-8222-999999990002";
+    sqlite
+      .prepare(
+        `INSERT INTO enquiries (id, service, channel, idempotency_key, request_hash, contact_email, payload_json, retention_expires_at, created_at, updated_at)
+         VALUES (?, 'tour', 'email', 'idem-2', 'hash-2', 'guest2@solace.test', '{}', ?, ?, ?)`,
+      )
+      .run(enquiryId2, now + 86400, now, now);
+    sqlite
+      .prepare(
+        `INSERT INTO email_outbox (id, enquiry_id, recipient, reply_to, subject, body_text, state, attempt_count, delivery_generation, max_attempts, next_attempt_at, created_at, updated_at)
+         VALUES (?, ?, 'ops@solace.test', 'guest2@solace.test', 'Subject 2', 'Body 2', 'pending', 0, 1, 5, ?, ?, ?)`,
+      )
+      .run(outboxId2, enquiryId2, now - 10, now, now);
+
+    fetchSpy.mockImplementationOnce(async () => {
+      sqlite
+        .prepare("UPDATE email_outbox SET lease_token = 'stolen-lease' WHERE id = ?")
+        .run(outboxId2);
+      return new Response(JSON.stringify({ id: "re_msg_stolen" }), { status: 200 });
+    });
+
+    const stolenBatch = await processEmailOutboxBatch(bindings);
+    expect(stolenBatch).toEqual({ claimed: 1, sent: 0, retried: 0, failed: 0 });
+    const sentEvents = sqlite
+      .prepare("SELECT COUNT(*) AS cnt FROM email_outbox_events WHERE outbox_id = ? AND event_type = 'sent'")
+      .get(outboxId2) as { cnt: number };
+    expect(sentEvents.cnt).toBe(0);
+  });
+
+  it("claims media cleanup jobs atomically and treats already-absent S3 objects as completed", async () => {
+    const { bindings, sqlite } = createTestBindings();
+    const now = Math.floor(Date.now() / 1000);
+
+    // Job 1: already claimed by another active worker (unexpired lease)
+    sqlite
+      .prepare(
+        `INSERT INTO media_cleanup_jobs (id, object_key, reason, state, attempt_count, max_attempts, next_attempt_at, lease_token, lease_until, created_at, updated_at)
+         VALUES ('job-active', 'tours/active.png', 'replacement', 'processing', 0, 5, ?, 'other-worker', ?, ?, ?)`,
+      )
+      .run(now - 60, now + 60, now, now);
+
+    // Job 2: pending, S3 returns NoSuchKey (already deleted) -> should complete cleanly
+    sqlite
+      .prepare(
+        `INSERT INTO media_cleanup_jobs (id, object_key, reason, state, attempt_count, max_attempts, next_attempt_at, created_at, updated_at)
+         VALUES ('job-absent', 'tours/absent.png', 'replacement', 'pending', 0, 5, ?, ?, ?)`,
+      )
+      .run(now - 10, now, now);
+
+    vi.spyOn(S3Client.prototype, "send").mockImplementation(async (command) => {
+      if (command instanceof DeleteObjectCommand) {
+        const err = new Error("NoSuchKey");
+        err.name = "NoSuchKey";
+        throw err;
+      }
+      throw new Error("Unexpected command");
+    });
+
+    const result = await processMediaCleanupBatch(bindings);
+    expect(result).toEqual({ processed: 1, completed: 1, retried: 0, failed: 0 });
+
+    const jobActive = sqlite
+      .prepare("SELECT state, lease_token FROM media_cleanup_jobs WHERE id = 'job-active'")
+      .get() as { state: string; lease_token: string };
+    expect(jobActive).toEqual({ state: "processing", lease_token: "other-worker" });
+
+    const jobAbsent = sqlite
+      .prepare("SELECT state FROM media_cleanup_jobs WHERE id = 'job-absent'")
+      .get() as { state: string };
+    expect(jobAbsent.state).toBe("completed");
+  });
+
+  it("scopes enquiry exports by staff assignment when enquiries:read_all is not granted", async () => {
+    const app = createApp();
+    const { bindings, sqlite } = createTestBindings();
+    const now = Math.floor(Date.now() / 1000);
+
+    // Grant enquiries:export to enquiry_manager WITHOUT granting enquiries:read_all
+    sqlite
+      .prepare(
+        `INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+         VALUES ('11111111-1111-4111-8111-111111111105', '22222222-2222-4222-8222-222222222225')`,
+      )
+      .run();
+
+    sqlite
+      .prepare(
+        `INSERT INTO enquiries (id, service, channel, idempotency_key, request_hash, contact_email, assigned_to, payload_json, retention_expires_at, created_at, updated_at)
+         VALUES
+           ('enq-mine', 'tour', 'email', 'k-mine', 'h-mine', 'mine@solace.test', ?, '{}', ?, ?, ?),
+           ('enq-other', 'tour', 'email', 'k-other', 'h-other', 'other@solace.test', ?, '{}', ?, ?, ?)`,
+      )
+      .run(
+        TEST_USERS.enquiryManager.id,
+        now + 86400,
+        now,
+        now,
+        TEST_USERS.admin.id,
+        now + 86400,
+        now,
+        now,
+      );
+
+    const managerToken = await issueStaffToken("enquiryManager");
+    const exportRes = await app.fetch(
+      new Request("http://localhost/api/v1/admin/enquiries/export", {
+        headers: { Authorization: `Bearer ${managerToken}` },
+      }),
+      bindings,
+    );
+    expect(exportRes.status).toBe(200);
+    const body = (await exportRes.json()) as {
+      data: Array<{ id: string }>;
+      meta: { scope: string };
+    };
+    expect(body.meta.scope).toBe("assigned");
+    expect(body.data.map((r) => r.id)).toEqual(["enq-mine"]);
+  });
 });

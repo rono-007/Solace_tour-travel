@@ -37,6 +37,7 @@ export function extractCmsImages(sections = [], seo = {}) {
 }
 
 const SEO_LABELS = {
+  h1: "H1 Override (JSON-LD / Fallback)",
   seoTitle: "SEO Title",
   metaDescription: "Meta Description",
   canonicalUrl: "Canonical URL",
@@ -44,8 +45,9 @@ const SEO_LABELS = {
   ogDescription: "Open Graph Description",
   ogImageUrl: "Open Graph Image URL",
   ogImageMediaId: "Open Graph Media ID",
-  noindex: "Search Indexability (noindex)",
+  noindex: "Search Visibility (Hide / noindex)",
   nofollow: "Link Following (nofollow)",
+  includeInSitemap: "Include in Sitemap",
   structuredData: "Structured Data (JSON-LD)",
 };
 
@@ -195,6 +197,206 @@ export function computeCmsRevisionDiff(live = {}, draft = {}) {
     hasNonSeoChanges,
     hasSeoChanges,
     redirectPreview,
+    hasAnyChanges: hasNonSeoChanges || hasSeoChanges,
+  };
+}
+
+export function computeTourRevisionDiff(live = {}, draft = {}, lookups = {}) {
+  const hasLive = live?.status === "published" && Boolean(live?.id);
+  const liveTitle = live?.title || "";
+  const draftTitle = draft?.title ?? liveTitle;
+  const liveSlug = live?.slug || "";
+  const draftSlug = draft?.slug ?? liveSlug;
+
+  const titleChanged = !hasLive || liveTitle !== draftTitle;
+  const slugChanged = hasLive && liveSlug !== draftSlug;
+
+  const destMap = new Map(
+    (lookups.destinations || []).map((d) => [d.id, d.name || d.slug]),
+  );
+  const catMap = new Map(
+    (lookups.categories || []).map((c) => [c.id, c.label || c.slug]),
+  );
+
+  const trackedContent = [
+    ["destinationId", "Destination", (v) => destMap.get(v) || v || "—"],
+    ["classification", "Classification", (v) => String(v || "—")],
+    ["format", "Tour Style", (v) => (v === "shared" ? "Shared group" : "Private & flexible")],
+    [
+      "categoryIds",
+      "Tour Categories",
+      (v) => (Array.isArray(v) ? v.map((id) => catMap.get(id) || id).join(", ") : "—"),
+    ],
+    ["summary", "Short Summary"],
+    ["description", "Detailed Description"],
+    ["days", "Duration (Days)"],
+    ["nights", "Duration (Nights)"],
+    ["minTravellers", "Min Travellers"],
+    ["maxTravellers", "Max Travellers"],
+    ["minDepartureTravellers", "Min Departure Size"],
+    ["travellerRules", "Traveller Occupancy Rules"],
+    [
+      "itinerary",
+      "Day-by-Day Itinerary",
+      (v) => (Array.isArray(v) ? `${v.length} day(s)` : "—"),
+    ],
+    [
+      "inclusions",
+      "Inclusions",
+      (v) => (Array.isArray(v) ? `${v.length} item(s)` : "—"),
+    ],
+    [
+      "exclusions",
+      "Exclusions",
+      (v) => (Array.isArray(v) ? `${v.length} item(s)` : "—"),
+    ],
+    ["themeKey", "Visual Theme"],
+    ["isSample", "Sample Badge"],
+    ["isFeatured", "Featured Tour"],
+  ];
+
+  const sectionChanges = [];
+  if (!hasLive) {
+    sectionChanges.push({
+      kind: "added",
+      label: `${draftTitle || "New Tour"} (${draft?.days ?? 1}D/${draft?.nights ?? 0}N)`,
+      detail: "Initial live publication of tour package",
+    });
+  } else {
+    for (const [key, label, formatter] of trackedContent) {
+      const beforeVal = live?.[key];
+      const afterVal = draft?.[key] === undefined ? beforeVal : draft[key];
+      if (stableStringify(beforeVal ?? null) !== stableStringify(afterVal ?? null)) {
+        const beforeText = formatter ? formatter(beforeVal) : formatSeoVal(beforeVal);
+        const afterText = formatter ? formatter(afterVal) : formatSeoVal(afterVal);
+        sectionChanges.push({
+          kind: "modified",
+          label,
+          detail:
+            key === "itinerary"
+              ? `Itinerary updated (${beforeText} → ${afterText})`
+              : `${beforeText} → ${afterText}`,
+        });
+      }
+    }
+  }
+
+  const imageChanges = [];
+  const liveCover = live?.coverImageId || "";
+  const draftCover =
+    draft?.coverImageId === undefined ? liveCover : draft?.coverImageId || "";
+  if (liveCover !== draftCover) {
+    if (draftCover) {
+      imageChanges.push({
+        kind: "added",
+        key: `cover:${draftCover}`,
+        label: "Tour Cover Image",
+        url: draft?.coverImage?.url || `/api/v1/media/${draftCover}`,
+        mediaId: draftCover,
+      });
+    }
+    if (liveCover) {
+      imageChanges.push({
+        kind: "removed",
+        key: `cover:${liveCover}`,
+        label: "Previous Cover Image",
+        url: live?.coverImage?.url || `/api/v1/media/${liveCover}`,
+        mediaId: liveCover,
+      });
+    }
+  }
+
+  const liveGallery = Array.isArray(live?.gallery) ? live.gallery : [];
+  const draftGallery =
+    draft?.gallery === undefined
+      ? liveGallery
+      : Array.isArray(draft.gallery)
+        ? draft.gallery
+        : [];
+  if (stableStringify(liveGallery) !== stableStringify(draftGallery)) {
+    imageChanges.push({
+      kind: "modified",
+      key: "gallery",
+      label: "Tour Gallery",
+      url: `${liveGallery.length} → ${draftGallery.length} image(s)`,
+      mediaId: "",
+    });
+  }
+
+  const liveSeo = live?.seo || {};
+  const draftSeo = draft?.seo || {};
+  const seoChanges = [];
+  for (const key of Object.keys(SEO_LABELS)) {
+    const before = liveSeo[key];
+    const after = draftSeo[key];
+    if (
+      !hasLive &&
+      (after === undefined ||
+        after === "" ||
+        after === false ||
+        after === null ||
+        (key === "includeInSitemap" && after === true))
+    ) {
+      continue;
+    }
+    if (stableStringify(before ?? null) !== stableStringify(after ?? null)) {
+      seoChanges.push({
+        field: key,
+        label: SEO_LABELS[key],
+        before: hasLive ? formatSeoVal(before) : "Not published yet",
+        after: formatSeoVal(after),
+      });
+    }
+  }
+
+  const nonSeoImageChanges = imageChanges.filter(
+    (img) => img.label !== "SEO Social Card",
+  );
+  const liveSeoOg = liveSeo?.ogImageUrl || "";
+  const draftSeoOg = draftSeo?.ogImageUrl || "";
+  if (liveSeoOg !== draftSeoOg) {
+    if (draftSeoOg) {
+      imageChanges.push({
+        kind: "added",
+        key: `og:${draftSeoOg}`,
+        label: "SEO Social Card",
+        url: draftSeoOg,
+        mediaId: draftSeo?.ogImageMediaId || "",
+      });
+    }
+    if (liveSeoOg) {
+      imageChanges.push({
+        kind: "removed",
+        key: `og:${liveSeoOg}`,
+        label: "SEO Social Card (Previous)",
+        url: liveSeoOg,
+        mediaId: liveSeo?.ogImageMediaId || "",
+      });
+    }
+  }
+
+  const hasNonSeoChanges =
+    !hasLive ||
+    titleChanged ||
+    slugChanged ||
+    sectionChanges.length > 0 ||
+    nonSeoImageChanges.length > 0;
+  const hasSeoChanges = seoChanges.length > 0;
+
+  return {
+    hasLive,
+    titleChanged,
+    slugChanged,
+    liveTitle,
+    draftTitle,
+    liveSlug,
+    draftSlug,
+    sectionChanges,
+    seoChanges,
+    imageChanges,
+    hasNonSeoChanges,
+    hasSeoChanges,
+    redirectPreview: null,
     hasAnyChanges: hasNonSeoChanges || hasSeoChanges,
   };
 }

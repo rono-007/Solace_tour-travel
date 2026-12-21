@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import { useAdminBreadcrumb } from "./admin-context";
+import { buildPublicPageFallback } from "../../lib/seo-metadata";
 import CmsReviewModal from "./cms-review-modal";
 import LiveSectionPreview from "./live-preview";
 import MediaPickerModal from "./media-picker";
@@ -28,7 +30,17 @@ const DEFAULT_RESERVED_SLUGS = [
 
 const BUILT_IN_SLUGS = new Set(["home", "flights", "hotels"]);
 
-export default function PagesPanel({ staff }) {
+function formatEpochTimestamp(epochSeconds) {
+  if (typeof epochSeconds !== "number" || !Number.isFinite(epochSeconds) || epochSeconds <= 0) {
+    return "";
+  }
+  return new Date(epochSeconds * 1000).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https://solacetour.in" }) {
   const perms = new Set(staff?.permissions || []);
   const canWrite = perms.has("cms:write");
   const canPublish = perms.has("cms:publish");
@@ -48,8 +60,10 @@ export default function PagesPanel({ staff }) {
   const [summary, setSummary] = useState("");
   const [activeSectionIdx, setActiveSectionIdx] = useState(0);
   const [editorTab, setEditorTab] = useState("sections");
+  const [pagesDrawerOpen, setPagesDrawerOpen] = useState(true);
+  const [mobileView, setMobileView] = useState("edit"); // "edit" | "preview"
+  const [previewMode, setPreviewMode] = useState("unsaved"); // "unsaved" | "saved-site"
   const [viewport, setViewport] = useState("desktop");
-  const [previewMode, setPreviewMode] = useState("site");
   const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
   const [newSectionType, setNewSectionType] = useState("richText");
   const [newPageOpen, setNewPageOpen] = useState(false);
@@ -64,13 +78,59 @@ export default function PagesPanel({ staff }) {
   const [pendingAction, setPendingAction] = useState(null);
   const [mediaCallback, setMediaCallback] = useState(null);
 
+  const editorMainRef = useRef(null);
+  const scrollByViewRef = useRef({ edit: 0, preview: 0 });
+
+  useAdminBreadcrumb("Pages", doc ? doc.draftTitle || doc.title : "");
+
+  function focusFirstFieldInEditor() {
+    if (typeof window === "undefined") return;
+    window.requestAnimationFrame(() => {
+      const target = editorMainRef.current?.querySelector(
+        "input:not([type='hidden']):not(:disabled), textarea:not(:disabled), select:not(:disabled)",
+      );
+      if (target && typeof target.focus === "function") {
+        target.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  function switchMobileView(nextView) {
+    if (nextView === mobileView) return;
+    if (typeof window !== "undefined") {
+      scrollByViewRef.current[mobileView] = window.scrollY;
+    }
+    setMobileView(nextView);
+    if (typeof window !== "undefined") {
+      const restoredY = scrollByViewRef.current[nextView] ?? 0;
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: restoredY, behavior: "auto" });
+      });
+    }
+  }
+
+  function selectSection(idx) {
+    setActiveSectionIdx(idx);
+    setEditorTab("sections");
+    if (mobileView !== "edit") {
+      switchMobileView("edit");
+    }
+    focusFirstFieldInEditor();
+  }
+
   function getSlugConflict(candidateSlug, excludeDocId = null) {
     const clean = (candidateSlug || "").trim().toLowerCase();
     if (!clean) return "Slug is required.";
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(clean)) {
       return "Use lowercase letters, numbers, and single hyphens only.";
     }
-    if (reservedSlugs.includes(clean)) {
+    const editingOwnBuiltinSlug =
+      excludeDocId &&
+      doc &&
+      doc.id === excludeDocId &&
+      BUILT_IN_SLUGS.has(doc.slug) &&
+      clean === doc.slug;
+    if (!editingOwnBuiltinSlug && reservedSlugs.includes(clean)) {
       return `Reserved route "/${clean}" is owned by the application and cannot be used for a CMS page.`;
     }
     const colliding = docs.find(
@@ -90,7 +150,10 @@ export default function PagesPanel({ staff }) {
       const list = await adminApi("/cms/documents?kind=page");
       const items = Array.isArray(list) ? list : [];
       setDocs(items);
-      const targetId = keepId || items[0]?.id;
+      const requested =
+        keepId && items.some((item) => item.id === keepId) ? keepId : null;
+      const homeDoc = items.find((item) => item.slug === "home");
+      const targetId = requested || homeDoc?.id || items[0]?.id;
       if (targetId) {
         await loadDetail(targetId);
       }
@@ -128,7 +191,7 @@ export default function PagesPanel({ staff }) {
   }
 
   useEffect(() => {
-    loadPages(null);
+    loadPages(initialPageId || null);
     Promise.all([
       adminApi("/destinations?limit=24").catch(() => []),
       adminApi("/destinations/categories").catch(() => []),
@@ -140,7 +203,7 @@ export default function PagesPanel({ staff }) {
         setReservedSlugs(reserved.reservedSlugs);
       }
     });
-  }, []);
+  }, [initialPageId]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -153,7 +216,7 @@ export default function PagesPanel({ staff }) {
   }, [dirty]);
 
   async function saveDraft() {
-    if (!doc) return null;
+    if (!doc || !canWrite) return null;
     const slugConflict = getSlugConflict(slug, doc.id);
     if (slugConflict) {
       setError(slugConflict);
@@ -217,7 +280,7 @@ export default function PagesPanel({ staff }) {
   }
 
   async function executeRestoreRevision(revisionId) {
-    if (!doc) return;
+    if (!doc || !canWrite) return;
     setBusy(true);
     setError("");
     try {
@@ -226,6 +289,7 @@ export default function PagesPanel({ staff }) {
         body: { version: doc.version, revisionId },
       });
       await loadPages(doc.id);
+      setPreviewRefreshKey((k) => k + 1);
       setNotice("Historical revision restored as a new draft revision.");
     } catch (e) {
       setError(e.message || "Restore failed.");
@@ -320,6 +384,10 @@ export default function PagesPanel({ staff }) {
       const previousLiveSlug = doc.slug;
       let currentVersion = doc.version;
       if (dirty) {
+        if (!canWrite) {
+          setError("You need write permission to save pending draft edits before publishing.");
+          return;
+        }
         const saved = await adminApi(`/cms/documents/${doc.id}`, {
           method: "PUT",
           body: {
@@ -350,6 +418,7 @@ export default function PagesPanel({ staff }) {
 
       setReviewOpen(false);
       await loadPages(doc.id);
+      setPreviewRefreshKey((k) => k + 1);
       if (reval.ok) {
         setNotice(`Published live at ${publicPath} and refreshed cache.`);
       } else {
@@ -443,6 +512,25 @@ export default function PagesPanel({ staff }) {
   const editSlugConflict = doc ? getSlugConflict(slug, doc.id) : "";
   const newSlugConflict = newPageSlug.trim() ? getSlugConflict(newPageSlug, null) : "";
 
+  const saveStateLabel = dirty
+    ? "Unsaved changes"
+    : doc?.status === "published" && !doc?.hasUnpublishedChanges
+      ? "Published"
+      : "Draft saved";
+
+  const saveStateClass = dirty
+    ? styles.badgeDraft
+    : saveStateLabel === "Published"
+      ? styles.badgeLive
+      : styles.badgeDraft;
+
+  const rawTimestamp = dirty
+    ? null
+    : saveStateLabel === "Published"
+      ? doc?.publishedAt || doc?.updatedAt
+      : doc?.draft?.createdAt || doc?.updatedAt;
+  const formattedTimestamp = formatEpochTimestamp(rawTimestamp);
+
   const liveSnapshot = doc
     ? {
         exists: doc.status === "published" && Boolean(doc.published),
@@ -463,22 +551,105 @@ export default function PagesPanel({ staff }) {
 
   return (
     <div className={styles.formGrid}>
-      <div className={styles.panelHeader}>
-        <div>
-          <h1>Pages & Section Editor</h1>
-          <p className={styles.panelSub}>
-            Edit headlines, copy, highlights, FAQs, galleries, and SEO across built-in and custom pages.
-          </p>
+      {/* Sticky Document Toolbar */}
+      <div className={styles.stickyEditorBar} role="region" aria-label="Document controls">
+        <div className={styles.stickyTitleBlock}>
+          <div className={styles.stickyTitleRow}>
+            <h2>{doc ? doc.draftTitle || doc.title : "Page Editor"}</h2>
+            {doc && (
+              <>
+                <span
+                  className={
+                    doc.status === "published" ? styles.badgeLive : styles.badgeDraft
+                  }
+                >
+                  {doc.status}
+                </span>
+                <span className={saveStateClass}>{saveStateLabel}</span>
+              </>
+            )}
+          </div>
+          <div className={styles.stickyMetaLine}>
+            {doc ? (
+              <>
+                <span>
+                  Live URL: /{doc.slug === "home" ? "" : doc.slug}
+                  {doc.draftSlug && doc.draftSlug !== doc.slug
+                    ? ` → Draft: /${doc.draftSlug}`
+                    : ""}
+                </span>
+                {formattedTimestamp && (
+                  <span>
+                    · {saveStateLabel === "Published" ? "Published" : "Saved"}{" "}
+                    {formattedTimestamp}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span>Select a page to begin editing</span>
+            )}
+          </div>
         </div>
-        {canWrite && (
+
+        <div className={styles.btnRow}>
           <button
             type="button"
-            className={styles.btnPrimary}
-            onClick={() => requestGuardedAction({ type: "toggleNewPage" })}
+            className={styles.btnGhost}
+            onClick={() => setPagesDrawerOpen((v) => !v)}
+            aria-expanded={pagesDrawerOpen}
           >
-            + New Custom Page
+            {pagesDrawerOpen ? "Hide pages ◀" : `Pages (${docs.length}) ▶`}
           </button>
-        )}
+          {canWrite && (
+            <button
+              type="button"
+              className={styles.btnGhost}
+              onClick={() => requestGuardedAction({ type: "toggleNewPage" })}
+            >
+              + New Page
+            </button>
+          )}
+          {doc && (
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              disabled={busy || Boolean(editSlugConflict)}
+              onClick={handleOpenDraftPreview}
+            >
+              Preview Draft ↗
+            </button>
+          )}
+          {doc && canWrite && (
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              disabled={busy || Boolean(editSlugConflict)}
+              onClick={saveDraft}
+            >
+              Save Draft
+            </button>
+          )}
+          {doc && canPublish && (
+            <button
+              type="button"
+              className={styles.btnPrimary}
+              disabled={busy || Boolean(editSlugConflict)}
+              onClick={() => setReviewOpen(true)}
+            >
+              Review & publish
+            </button>
+          )}
+          {doc && canPublish && doc.status === "published" && !BUILT_IN_SLUGS.has(doc.slug) && (
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              disabled={busy}
+              onClick={handleArchive}
+            >
+              Archive
+            </button>
+          )}
+        </div>
       </div>
 
       {newPageOpen && (
@@ -505,7 +676,7 @@ export default function PagesPanel({ staff }) {
                 placeholder="our-story"
               />
               {newSlugConflict && (
-                <small style={{ color: "#b91c1c" }}>{newSlugConflict}</small>
+                <small style={{ color: "#8b1e24" }}>{newSlugConflict}</small>
               )}
             </label>
             <div className={styles.btnRow} style={{ alignSelf: "end" }}>
@@ -540,56 +711,89 @@ export default function PagesPanel({ staff }) {
           setNotice("Published live and frontend cache refreshed.");
         }}
       />
-      {dirty && (
-        <div className={styles.alertWarn}>
-          You have unsaved section, slug, or SEO changes. Save Draft or Publish before leaving.
+
+      {/* Mobile & Tablet Edit / Preview View Switcher */}
+      <div className={styles.mobileViewToggleBar} role="tablist" aria-label="Editor or Preview mode">
+        <div className={styles.btnRow}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileView === "edit"}
+            className={mobileView === "edit" ? styles.tabBtnActive : styles.tabBtn}
+            onClick={() => switchMobileView("edit")}
+          >
+            Edit {activeSection ? `(${activeSection.type})` : ""}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileView === "preview"}
+            className={mobileView === "preview" ? styles.tabBtnActive : styles.tabBtn}
+            onClick={() => switchMobileView("preview")}
+          >
+            Preview
+          </button>
         </div>
-      )}
+        <span className={saveStateClass}>{saveStateLabel}</span>
+      </div>
 
-      <div className={styles.splitLayout}>
-        {/* Left: Pages + Sections List */}
-        <div className={styles.formGrid}>
-          <div className={styles.card}>
-            <h3>Pages ({docs.length})</h3>
-            <div className={styles.listStack}>
-              {docs.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    if (item.id !== selectedId) {
-                      requestGuardedAction({ type: "selectPage", id: item.id });
+      {/* Editor Workspace (always kept mounted; responsive CSS hides inactive view on mobile/tablet) */}
+      <div className={mobileView === "edit" ? styles.formGrid : styles.paneHidden}>
+        <div
+          className={
+            pagesDrawerOpen ? styles.pageWorkspace : styles.pageWorkspaceCollapsed
+          }
+        >
+          {/* Collapsible Page Picker */}
+          {pagesDrawerOpen && (
+            <aside className={styles.secondaryCard} aria-label="CMS pages">
+              <h3>Pages ({docs.length})</h3>
+              <div className={styles.listStack}>
+                {docs.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (item.id !== selectedId) {
+                        requestGuardedAction({ type: "selectPage", id: item.id });
+                      }
+                    }}
+                    className={
+                      selectedId === item.id
+                        ? `${styles.listItem} ${styles.listItemActive}`
+                        : styles.listItem
                     }
-                  }}
-                  className={
-                    selectedId === item.id
-                      ? `${styles.listItem} ${styles.listItemActive}`
-                      : styles.listItem
-                  }
-                >
-                  <div className={styles.btnRow} style={{ justifyContent: "space-between" }}>
-                    <strong>{item.draftTitle || item.title}</strong>
-                    <span className={item.status === "published" ? styles.badgeLive : styles.badgeDraft}>
-                      {item.status}
-                    </span>
-                  </div>
-                  <small>
-                    Live: /{item.slug === "home" ? "" : item.slug}
-                    {item.draftSlug && item.draftSlug !== item.slug
-                      ? ` · Draft URL: /${item.draftSlug}`
-                      : ""}
-                    {item.hasUnpublishedChanges ? " · Staged draft" : ""}
-                  </small>
-                </button>
-              ))}
-            </div>
-          </div>
+                  >
+                    <div className={styles.btnRow} style={{ justifyContent: "space-between" }}>
+                      <strong>{item.draftTitle || item.title}</strong>
+                      <span
+                        className={
+                          item.status === "published" ? styles.badgeLive : styles.badgeDraft
+                        }
+                      >
+                        {item.status}
+                      </span>
+                    </div>
+                    <small>
+                      /{item.slug === "home" ? "" : item.slug}
+                      {item.draftSlug && item.draftSlug !== item.slug
+                        ? ` → /${item.draftSlug}`
+                        : ""}
+                      {item.hasUnpublishedChanges ? " · Staged" : ""}
+                    </small>
+                  </button>
+                ))}
+              </div>
+            </aside>
+          )}
 
+          {/* Narrow Section Outline */}
           {doc && (
-            <div className={styles.card}>
+            <aside className={styles.secondaryCard} aria-label="Section outline">
               <h3>Sections ({sections.length})</h3>
               <div className={styles.btnRow} style={{ marginBottom: 10 }}>
                 <select
+                  aria-label="New section type"
                   className={styles.select}
                   style={{ flex: 1 }}
                   value={newSectionType}
@@ -607,7 +811,7 @@ export default function PagesPanel({ staff }) {
                   onClick={() => {
                     const next = [...sections, createDefaultSection(newSectionType)];
                     updateSections(next);
-                    setActiveSectionIdx(next.length - 1);
+                    selectSection(next.length - 1);
                   }}
                 >
                   Add
@@ -625,11 +829,14 @@ export default function PagesPanel({ staff }) {
                   >
                     <button
                       type="button"
-                      style={{ textAlign: "left", padding: 0, border: 0, background: "none", fontWeight: 600 }}
-                      onClick={() => {
-                        setActiveSectionIdx(idx);
-                        setEditorTab("sections");
+                      style={{
+                        textAlign: "left",
+                        padding: 0,
+                        border: 0,
+                        background: "none",
+                        fontWeight: 600,
                       }}
+                      onClick={() => selectSection(idx)}
                     >
                       {idx + 1}. {sec.type} {sec.hidden ? "(Hidden)" : ""}
                     </button>
@@ -657,6 +864,7 @@ export default function PagesPanel({ staff }) {
                         type="button"
                         className={styles.btnGhost}
                         onClick={() => duplicateSection(idx)}
+                        aria-label={`Duplicate section ${idx + 1}`}
                       >
                         Dup
                       </button>
@@ -668,6 +876,7 @@ export default function PagesPanel({ staff }) {
                           next[idx] = { ...sec, hidden: !sec.hidden };
                           updateSections(next);
                         }}
+                        aria-label={`${sec.hidden ? "Show" : "Hide"} section ${idx + 1}`}
                       >
                         {sec.hidden ? "Show" : "Hide"}
                       </button>
@@ -679,6 +888,7 @@ export default function PagesPanel({ staff }) {
                           updateSections(next);
                           setActiveSectionIdx(Math.max(0, idx - 1));
                         }}
+                        aria-label={`Delete section ${idx + 1}`}
                       >
                         Del
                       </button>
@@ -686,328 +896,304 @@ export default function PagesPanel({ staff }) {
                   </div>
                 ))}
               </div>
-            </div>
+            </aside>
           )}
-        </div>
 
-        {/* Center: Editor Tabs */}
-        <div className={styles.card}>
-          {!doc ? (
-            <p>Select a page to start editing.</p>
-          ) : (
-            <>
-              <div className={styles.panelHeader} style={{ marginBottom: 12 }}>
-                <div>
-                  <h2 style={{ margin: 0 }}>{doc.draftTitle || doc.title}</h2>
-                  <small>
-                    v{doc.version} · {doc.status} · Live: /{doc.slug === "home" ? "" : doc.slug}
-                    {doc.draftSlug && doc.draftSlug !== doc.slug ? ` → Draft: /${doc.draftSlug}` : ""}
-                  </small>
+          {/* Wide Editing Area (Primary Visual Focus) */}
+          <div className={styles.editorCard} ref={editorMainRef}>
+            {!doc ? (
+              <p>Select a page from the page picker to start editing.</p>
+            ) : (
+              <>
+                <div className={styles.tabBar}>
+                  {[
+                    ["sections", "Section Inspector"],
+                    ["seo", "SEO, Slug & JSON-LD"],
+                    ["revisions", `Revisions (${revisions.length})`],
+                  ].map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={
+                        editorTab === key ? styles.tabBtnActive : styles.tabBtn
+                      }
+                      onClick={() => setEditorTab(key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
-                <div className={styles.btnRow}>
-                  <button
-                    type="button"
-                    className={styles.btnSecondary}
-                    disabled={busy || Boolean(editSlugConflict)}
-                    onClick={handleOpenDraftPreview}
-                  >
-                    {dirty && canWrite ? "Save & Preview ↗" : "Draft Preview ↗"}
-                  </button>
-                  {canWrite && (
-                    <button
-                      type="button"
-                      className={styles.btnSecondary}
-                      disabled={busy || Boolean(editSlugConflict)}
-                      onClick={saveDraft}
-                    >
-                      Save Draft
-                    </button>
-                  )}
-                  {canPublish && (
-                    <button
-                      type="button"
-                      className={styles.btnPrimary}
-                      disabled={busy || Boolean(editSlugConflict)}
-                      onClick={() => setReviewOpen(true)}
-                    >
-                      Review & Publish
-                    </button>
-                  )}
-                  {canPublish && doc.status === "published" && !BUILT_IN_SLUGS.has(doc.slug) && (
-                    <button
-                      type="button"
-                      className={styles.btnSecondary}
-                      disabled={busy}
-                      onClick={handleArchive}
-                    >
-                      Archive
-                    </button>
-                  )}
-                </div>
-              </div>
 
-              <div className={styles.tabBar}>
-                {[
-                  ["sections", "Section Inspector"],
-                  ["seo", "SEO, Slug & JSON-LD"],
-                  ["revisions", `Revisions (${revisions.length})`],
-                ].map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={
-                      editorTab === key ? `${styles.tabBtn} ${styles.tabBtnActive}` : styles.tabBtn
-                    }
-                    onClick={() => setEditorTab(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              {editorTab === "sections" && activeSection && (
-                <div className={styles.formGrid}>
-                  <label className={styles.fieldLabel}>
-                    Revision Summary Note (optional)
-                    <input
-                      className={styles.input}
-                      value={summary}
-                      onChange={(e) => setSummary(e.target.value)}
-                      placeholder="Describe what changed in this revision"
+                {editorTab === "sections" && activeSection && (
+                  <div className={styles.formGrid}>
+                    <label className={styles.fieldLabel}>
+                      Revision Summary Note (optional)
+                      <input
+                        className={styles.input}
+                        value={summary}
+                        onChange={(e) => setSummary(e.target.value)}
+                        placeholder="Describe what changed in this revision"
+                      />
+                    </label>
+                    <SectionEditor
+                      section={activeSection}
+                      onPickMedia={(cb) => setMediaCallback(() => cb)}
+                      onChangeProps={(nextProps) => {
+                        const next = [...sections];
+                        next[activeSectionIdx] = { ...activeSection, props: nextProps };
+                        updateSections(next);
+                      }}
                     />
-                  </label>
-                  <SectionEditor
-                    section={activeSection}
-                    onPickMedia={(cb) => setMediaCallback(() => cb)}
-                    onChangeProps={(nextProps) => {
-                      const next = [...sections];
-                      next[activeSectionIdx] = { ...activeSection, props: nextProps };
-                      updateSections(next);
-                    }}
-                  />
-                </div>
-              )}
-
-              {editorTab === "seo" && (
-                <div className={styles.formGrid}>
-                  <div className={styles.row2}>
-                    <label className={styles.fieldLabel}>
-                      Page Title (Draft until Published)
-                      <input
-                        className={styles.input}
-                        value={title}
-                        onChange={(e) => {
-                          setTitle(e.target.value);
-                          setDirty(true);
-                        }}
-                      />
-                    </label>
-                    <label className={styles.fieldLabel}>
-                      URL Slug (built-in & reserved routes locked)
-                      <input
-                        className={styles.input}
-                        disabled={BUILT_IN_SLUGS.has(doc.slug)}
-                        value={slug}
-                        onChange={(e) => {
-                          setSlug(e.target.value.toLowerCase());
-                          setDirty(true);
-                        }}
-                      />
-                      {editSlugConflict && (
-                        <small style={{ color: "#b91c1c" }}>{editSlugConflict}</small>
-                      )}
-                      {!editSlugConflict &&
-                        doc.status === "published" &&
-                        slug.trim().toLowerCase() !== doc.slug && (
-                          <small style={{ color: "#92400e" }}>
-                            Live URL remains /{doc.slug} until Publish.
-                          </small>
-                        )}
-                    </label>
                   </div>
+                )}
 
-                  {!BUILT_IN_SLUGS.has(doc.slug) &&
-                    doc.status === "published" &&
-                    slug.trim().toLowerCase() !== doc.slug && (
-                      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.9rem" }}>
+                {editorTab === "seo" && (
+                  <div className={styles.formGrid}>
+                    <div className={styles.row2}>
+                      <label className={styles.fieldLabel}>
+                        Page Title (Draft until Published)
                         <input
-                          type="checkbox"
-                          checked={createRedirectOnSlugChange}
+                          className={styles.input}
+                          value={title}
                           onChange={(e) => {
-                            setCreateRedirectOnSlugChange(e.target.checked);
+                            setTitle(e.target.value);
                             setDirty(true);
                           }}
                         />
-                        Create permanent 301 redirect from /{doc.slug} to /{slug.trim().toLowerCase()} when published
                       </label>
-                    )}
-
-                  <SeoFieldsEditor
-                    value={seo}
-                    showStructuredData
-                    onPickOgImage={() =>
-                      setMediaCallback(() => (media) => {
-                        setSeo((prev) => ({
-                          ...prev,
-                          ogImageMediaId: media.id,
-                          ogImageUrl: media.url,
-                        }));
-                        setDirty(true);
-                      })
-                    }
-                    onChange={(nextSeo) => {
-                      setSeo(nextSeo);
-                      setDirty(true);
-                    }}
-                  />
-                </div>
-              )}
-
-              {editorTab === "revisions" && (
-                <div className={styles.listStack}>
-                  {revisions.map((rev) => (
-                    <div key={rev.id} className={styles.card}>
-                      <div className={styles.panelHeader}>
-                        <div>
-                          <strong>
-                            Revision #{rev.revisionNumber}
-                            {rev.title ? ` — ${rev.title}` : ""}
-                          </strong>
-                          {rev.slug && (
-                            <small style={{ display: "block", color: "#64748b" }}>
-                              Slug: /{rev.slug === "home" ? "" : rev.slug}
+                      <label className={styles.fieldLabel}>
+                        URL Slug (built-in & reserved routes locked)
+                        <input
+                          className={styles.input}
+                          disabled={BUILT_IN_SLUGS.has(doc.slug)}
+                          value={slug}
+                          onChange={(e) => {
+                            setSlug(e.target.value.toLowerCase());
+                            setDirty(true);
+                          }}
+                        />
+                        {editSlugConflict && (
+                          <small style={{ color: "#8b1e24" }}>{editSlugConflict}</small>
+                        )}
+                        {!editSlugConflict &&
+                          doc.status === "published" &&
+                          slug.trim().toLowerCase() !== doc.slug && (
+                            <small style={{ color: "#6b4200" }}>
+                              Live URL remains /{doc.slug} until Publish.
                             </small>
                           )}
-                          <p style={{ margin: "2px 0" }}>{rev.summary}</p>
-                          <small>{new Date(rev.createdAt * 1000).toLocaleString()}</small>
-                        </div>
-                        {canWrite && (
-                          <button
-                            type="button"
-                            className={styles.btnSecondary}
-                            disabled={busy}
-                            onClick={() =>
-                              requestGuardedAction({ type: "restoreRevision", revisionId: rev.id })
-                            }
-                          >
-                            Restore as New Draft
-                          </button>
-                        )}
-                      </div>
+                      </label>
                     </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
 
-      {/* Full-width Responsive Live Preview */}
-      <div className={styles.card}>
-        <div className={styles.panelHeader} style={{ marginBottom: 10 }}>
-          <div>
-            <strong>
-              {previewMode === "site" ? "Live Site Preview (Actual Site)" : "Section Block Preview"}
-            </strong>
-            <p className={styles.panelSub} style={{ marginTop: 2 }}>
-              {previewMode === "site"
-                ? dirty
-                  ? "Showing the last saved draft revision. Save Draft and click Refresh to see unsaved edits."
-                  : "Rendering the actual styled site with your active draft revision."
-                : "Instant structural preview of unsaved edits. Click any section below to focus it in the editor."}
-            </p>
-          </div>
-          <div className={styles.btnRow}>
-            <button
-              type="button"
-              className={previewMode === "site" ? styles.tabBtnActive : styles.tabBtn}
-              style={{ padding: "5px 10px", fontSize: 12 }}
-              onClick={() => setPreviewMode("site")}
-            >
-              Actual Site
-            </button>
-            <button
-              type="button"
-              className={previewMode === "blocks" ? styles.tabBtnActive : styles.tabBtn}
-              style={{ padding: "5px 10px", fontSize: 12 }}
-              onClick={() => setPreviewMode("blocks")}
-            >
-              Section Blocks
-            </button>
-            {previewMode === "site" && (
-              <button
-                type="button"
-                className={dirty && canWrite ? styles.btnPrimary : styles.btnSecondary}
-                style={{ padding: "5px 10px", fontSize: 12 }}
-                disabled={busy || Boolean(dirty && editSlugConflict)}
-                onClick={async () => {
-                  if (dirty && canWrite) {
-                    await saveDraft();
-                  } else {
-                    setPreviewRefreshKey((k) => k + 1);
-                  }
-                }}
-              >
-                {dirty && canWrite ? "Save & Refresh" : "Refresh"}
-              </button>
+                    {!BUILT_IN_SLUGS.has(doc.slug) &&
+                      doc.status === "published" &&
+                      slug.trim().toLowerCase() !== doc.slug && (
+                        <label className={styles.checkboxRow}>
+                          <input
+                            type="checkbox"
+                            checked={createRedirectOnSlugChange}
+                            onChange={(e) => {
+                              setCreateRedirectOnSlugChange(e.target.checked);
+                              setDirty(true);
+                            }}
+                          />
+                          Create permanent 301 redirect from /{doc.slug} to /{slug.trim().toLowerCase()} when published
+                        </label>
+                      )}
+
+                    <SeoFieldsEditor
+                      value={seo}
+                      showStructuredData
+                      siteUrl={siteUrl}
+                      recordStatus={doc.status}
+                      entityLabel="Page"
+                      fallback={buildPublicPageFallback({
+                        ...doc,
+                        draftTitle: title,
+                        draftSlug: slug,
+                        draft: {
+                          ...(doc.draft || {}),
+                          content: { sections },
+                          seo,
+                        },
+                      })}
+                      onPickOgImage={() =>
+                        setMediaCallback(() => (media) => {
+                          setSeo((prev) => ({
+                            ...prev,
+                            ogImageMediaId: media.id,
+                            ogImageUrl: media.url,
+                          }));
+                          setDirty(true);
+                        })
+                      }
+                      onChange={(nextSeo) => {
+                        setSeo(nextSeo);
+                        setDirty(true);
+                      }}
+                    />
+                  </div>
+                )}
+
+                {editorTab === "revisions" && (
+                  <div className={styles.listStack}>
+                    {revisions.map((rev) => (
+                      <div key={rev.id} className={styles.secondaryCard}>
+                        <div className={styles.panelHeader}>
+                          <div>
+                            <strong>
+                              Revision #{rev.revisionNumber}
+                              {rev.title ? ` — ${rev.title}` : ""}
+                            </strong>
+                            {rev.slug && (
+                              <small style={{ display: "block", color: "#526657" }}>
+                                Slug: /{rev.slug === "home" ? "" : rev.slug}
+                              </small>
+                            )}
+                            <p style={{ margin: "2px 0" }}>{rev.summary}</p>
+                            <small>{formatEpochTimestamp(rev.createdAt)}</small>
+                          </div>
+                          {canWrite && (
+                            <button
+                              type="button"
+                              className={styles.btnSecondary}
+                              disabled={busy}
+                              onClick={() =>
+                                requestGuardedAction({
+                                  type: "restoreRevision",
+                                  revisionId: rev.id,
+                                })
+                              }
+                            >
+                              Restore as New Draft
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
-            {["desktop", "tablet", "mobile"].map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                className={viewport === mode ? styles.tabBtnActive : styles.tabBtn}
-                style={{ padding: "5px 10px", fontSize: 12 }}
-                onClick={() => setViewport(mode)}
-              >
-                {mode === "desktop" ? "Desktop" : mode === "tablet" ? "Tablet (768px)" : "Mobile (390px)"}
-              </button>
-            ))}
           </div>
-        </div>
-        <div
-          className={`${styles.previewFrame} ${
-            viewport === "mobile"
-              ? styles.previewMobile
-              : viewport === "tablet"
-                ? styles.previewTablet
-                : styles.previewDesktop
-          }`}
-        >
-          {previewMode === "site" && doc ? (
-            <iframe
-              key={`${doc.id}-${activePreviewSlug}-${previewRefreshKey}`}
-              title={`Live site preview for ${doc.draftTitle || doc.title}`}
-              src={previewUrl}
-              style={{
-                width: "100%",
-                height: "680px",
-                border: "1px solid #d7dcd3",
-                borderRadius: "10px",
-                background: "#fff",
-                display: "block",
-              }}
-            />
-          ) : (
-            <LiveSectionPreview
-              sections={sections}
-              activeIndex={activeSectionIdx}
-              onSelectSection={(idx) => {
-                setActiveSectionIdx(idx);
-                setEditorTab("sections");
-              }}
-              destinations={previewDestinations}
-              categories={previewCategories}
-            />
-          )}
         </div>
       </div>
 
-      {/* Review Changes Modal */}
+      {/* Preview Workspace (always visible below on desktop, toggled via Edit/Preview on mobile/tablet) */}
+      <div className={mobileView === "preview" ? styles.formGrid : styles.paneHidden}>
+        <div className={styles.card}>
+          <div className={styles.panelHeader} style={{ marginBottom: 12 }}>
+            <div>
+              <div className={styles.btnRow}>
+                <strong>
+                  {previewMode === "unsaved"
+                    ? "In-Editor Preview (Unsaved)"
+                    : "Saved Draft Full-Site Preview"}
+                </strong>
+                <span className={previewMode === "unsaved" ? styles.badgeDraft : styles.badge}>
+                  {previewMode === "unsaved"
+                    ? "Reflects live unsaved edits in browser"
+                    : "Full Solace layout from last saved draft"}
+                </span>
+              </div>
+              <p className={styles.panelSub} style={{ marginTop: 4 }}>
+                {previewMode === "unsaved"
+                  ? "Click any section below to jump back and focus its fields."
+                  : dirty
+                    ? "You have unsaved edits. Save Draft & Refresh to render them in the full-site preview."
+                    : "Rendering the full public Solace page with your saved draft revision."}
+              </p>
+            </div>
+            <div className={styles.btnRow}>
+              <button
+                type="button"
+                className={previewMode === "unsaved" ? styles.tabBtnActive : styles.tabBtn}
+                onClick={() => setPreviewMode("unsaved")}
+              >
+                In-Editor Preview (Unsaved)
+              </button>
+              <button
+                type="button"
+                className={previewMode === "saved-site" ? styles.tabBtnActive : styles.tabBtn}
+                onClick={() => setPreviewMode("saved-site")}
+              >
+                Saved Draft Site
+              </button>
+              {previewMode === "saved-site" && (
+                <button
+                  type="button"
+                  className={dirty && canWrite ? styles.btnPrimary : styles.btnSecondary}
+                  disabled={busy || Boolean(dirty && editSlugConflict)}
+                  onClick={async () => {
+                    if (dirty && canWrite) {
+                      await saveDraft();
+                    } else {
+                      setPreviewRefreshKey((k) => k + 1);
+                    }
+                  }}
+                >
+                  {dirty && canWrite ? "Save & Refresh" : "Refresh"}
+                </button>
+              )}
+              {["desktop", "tablet", "mobile"].map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={viewport === mode ? styles.tabBtnActive : styles.tabBtn}
+                  onClick={() => setViewport(mode)}
+                >
+                  {mode === "desktop"
+                    ? "Desktop"
+                    : mode === "tablet"
+                      ? "Tablet (768px)"
+                      : "Mobile (390px)"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div
+            className={`${styles.previewFrame} ${
+              viewport === "mobile"
+                ? styles.previewMobile
+                : viewport === "tablet"
+                  ? styles.previewTablet
+                  : styles.previewDesktop
+            }`}
+          >
+            {previewMode === "saved-site" && doc ? (
+              <iframe
+                key={`${doc.id}-${activePreviewSlug}-${previewRefreshKey}`}
+                title={`Saved draft full-site preview for ${doc.draftTitle || doc.title}`}
+                src={previewUrl}
+                style={{
+                  width: "100%",
+                  height: "660px",
+                  border: "1px solid #d7dcd3",
+                  borderRadius: "10px",
+                  background: "#fff",
+                  display: "block",
+                }}
+              />
+            ) : (
+              <LiveSectionPreview
+                sections={sections}
+                activeIndex={activeSectionIdx}
+                onSelectSection={(idx) => selectSection(idx)}
+                destinations={previewDestinations}
+                categories={previewCategories}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Review & Publish Modal */}
       <CmsReviewModal
         open={reviewOpen}
         onClose={() => setReviewOpen(false)}
         onConfirmPublish={saveAndPublish}
+        canPublish={canPublish}
         busy={busy}
         actionLabel={doc?.status === "published" ? "Publish Revision Live" : "Publish Page Live"}
         live={liveSnapshot}

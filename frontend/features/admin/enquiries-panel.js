@@ -2,9 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { adminApi } from "./admin-api";
+import { useAdminBreadcrumb } from "./admin-context";
 import styles from "./admin.module.css";
 
-export default function EnquiriesPanel({ staff }) {
+export default function EnquiriesPanel({
+  staff,
+  initialEnquiryId = "",
+  initialStatus = "",
+}) {
   const perms = new Set(staff?.permissions || []);
   const canWrite = perms.has("enquiries:write");
   const canRetry = perms.has("enquiries:retry");
@@ -14,7 +19,7 @@ export default function EnquiriesPanel({ staff }) {
   const [selected, setSelected] = useState(null);
   const [outboxEvents, setOutboxEvents] = useState([]);
   const [failedJobs, setFailedJobs] = useState([]);
-  const [statusFilter, setStatusFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [noteText, setNoteText] = useState("");
   const [nextStatus, setNextStatus] = useState("in_progress");
   const [busy, setBusy] = useState(false);
@@ -36,9 +41,20 @@ export default function EnquiriesPanel({ staff }) {
     }
   }
 
+  useAdminBreadcrumb(
+    "Enquiries",
+    selected ? selected.contactName || selected.contactEmail || selected.id.slice(0, 8) : "",
+  );
+
   useEffect(() => {
     loadEnquiries();
   }, [statusFilter]);
+
+  useEffect(() => {
+    if (initialEnquiryId) {
+      selectEnquiry(initialEnquiryId);
+    }
+  }, [initialEnquiryId]);
 
   async function selectEnquiry(id) {
     setError("");

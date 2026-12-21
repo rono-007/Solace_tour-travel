@@ -1,24 +1,42 @@
 "use client";
 
-import { computeCmsRevisionDiff, extractCmsImages } from "../../lib/cms-diff";
+import {
+  computeCmsRevisionDiff,
+  computeTourRevisionDiff,
+  extractCmsImages,
+} from "../../lib/cms-diff";
 import styles from "./admin.module.css";
 
-export { computeCmsRevisionDiff, extractCmsImages };
+export { computeCmsRevisionDiff, computeTourRevisionDiff, extractCmsImages };
 
 export default function CmsReviewModal({
   open,
   onClose,
   onConfirmPublish,
+  kind = "pages",
+  canPublish = true,
   busy = false,
   actionLabel = "Publish Live",
   live = {},
   draft = {},
+  lookups = {},
 }) {
   if (!open) return null;
 
-  const diff = computeCmsRevisionDiff(live, draft);
-  const liveUrl = live?.slug === "home" ? "/" : `/${live?.slug || ""}`;
-  const draftUrl = draft?.slug === "home" ? "/" : `/${draft?.slug || ""}`;
+  const isTour = kind === "tours";
+  const diff = isTour
+    ? computeTourRevisionDiff(live, draft, lookups)
+    : computeCmsRevisionDiff(live, draft);
+
+  const formatPublicPath = (slug) => {
+    if (!slug) return isTour ? "/tours/..." : "/";
+    if (isTour) return `/tours/.../${slug}`;
+    return slug === "home" ? "/" : `/${slug}`;
+  };
+
+  const liveUrl = live?.publicPath || formatPublicPath(live?.slug);
+  const draftUrl = draft?.publicPath || formatPublicPath(draft?.slug);
+  const permLabel = isTour ? "tours:publish" : "cms:publish";
 
   return (
     <div
@@ -33,34 +51,44 @@ export default function CmsReviewModal({
             <h2 style={{ margin: 0 }}>Review Changes Before Publishing</h2>
             <p className={styles.panelSub}>
               {diff.hasLive
-                ? "Compare currently live public values against your draft revision."
-                : "First publication for this page. All draft sections and metadata will go live."}
+                ? `Compare currently live ${isTour ? "tour package" : "page"} values against your staged draft.`
+                : `First live publication for this ${isTour ? "tour package" : "page"}. All draft content and SEO metadata will go live.`}
             </p>
           </div>
-          <button type="button" className={styles.btnSecondary} onClick={onClose} disabled={busy}>
+          <button
+            type="button"
+            className={styles.btnSecondary}
+            onClick={onClose}
+            disabled={busy}
+          >
             Close
           </button>
         </div>
 
-        <div className={styles.formGrid} style={{ maxHeight: "65vh", overflowY: "auto", paddingRight: 4 }}>
+        <div
+          className={styles.formGrid}
+          style={{ maxHeight: "65vh", overflowY: "auto", paddingRight: 4 }}
+        >
           {diff.slugChanged && (
             <div className={styles.alertWarn}>
               <strong>
                 {diff.redirectPreview
                   ? `301 Redirect will go live: ${diff.redirectPreview.fromPath} → ${diff.redirectPreview.toPath}`
-                  : `Public URL change without redirect: ${liveUrl} → ${draftUrl}`}
+                  : `Public URL change: ${liveUrl} → ${draftUrl}`}
               </strong>
               <div style={{ fontSize: "0.85rem", marginTop: 4 }}>
                 {diff.redirectPreview
                   ? "Visitors opening the previous URL will automatically be redirected after publish."
-                  : "Enable automatic redirect before publishing if visitors have bookmarked the previous URL."}
+                  : isTour
+                    ? "Changing the tour slug updates the package URL immediately when published."
+                    : "Enable automatic redirect before publishing if visitors have bookmarked the previous URL."}
               </div>
             </div>
           )}
 
           {/* Identity side-by-side */}
           <div className={styles.card}>
-            <h3 style={{ marginTop: 0 }}>Title & URL</h3>
+            <h3 style={{ marginTop: 0 }}>Title &amp; URL</h3>
             <div className={styles.row2}>
               <div>
                 <small className={styles.badge}>Currently Live</small>
@@ -72,7 +100,13 @@ export default function CmsReviewModal({
                 </div>
               </div>
               <div>
-                <small className={diff.titleChanged || diff.slugChanged ? styles.badgeDraft : styles.badgeLive}>
+                <small
+                  className={
+                    diff.titleChanged || diff.slugChanged
+                      ? styles.badgeDraft
+                      : styles.badgeLive
+                  }
+                >
                   Draft to Publish
                 </small>
                 <div style={{ marginTop: 6 }}>
@@ -83,11 +117,19 @@ export default function CmsReviewModal({
             </div>
           </div>
 
-          {/* Sections diff */}
+          {/* Content / Sections or Itinerary diff */}
           <div className={styles.card}>
-            <h3 style={{ marginTop: 0 }}>Page Sections ({diff.sectionChanges.length} changes)</h3>
+            <h3 style={{ marginTop: 0 }}>
+              {isTour
+                ? `Tour Details & Itinerary (${diff.sectionChanges.length} changes)`
+                : `Page Sections (${diff.sectionChanges.length} changes)`}
+            </h3>
             {diff.sectionChanges.length === 0 ? (
-              <p className={styles.panelSub}>No section layout or content changes since the live revision.</p>
+              <p className={styles.panelSub}>
+                {isTour
+                  ? "No itinerary, duration, or catalogue detail changes since live."
+                  : "No section layout or content changes since the live revision."}
+              </p>
             ) : (
               <div className={styles.listStack}>
                 {diff.sectionChanges.map((item, idx) => (
@@ -105,7 +147,7 @@ export default function CmsReviewModal({
 
           {/* Images diff */}
           <div className={styles.card}>
-            <h3 style={{ marginTop: 0 }}>Images & Media ({diff.imageChanges.length} changes)</h3>
+            <h3 style={{ marginTop: 0 }}>Images &amp; Media ({diff.imageChanges.length} changes)</h3>
             {diff.imageChanges.length === 0 ? (
               <p className={styles.panelSub}>No image changes detected.</p>
             ) : (
@@ -125,7 +167,7 @@ export default function CmsReviewModal({
 
           {/* SEO diff */}
           <div className={styles.card}>
-            <h3 style={{ marginTop: 0 }}>SEO & Metadata ({diff.seoChanges.length} changes)</h3>
+            <h3 style={{ marginTop: 0 }}>SEO &amp; Metadata ({diff.seoChanges.length} changes)</h3>
             {diff.seoChanges.length === 0 ? (
               <p className={styles.panelSub}>No SEO field changes detected.</p>
             ) : (
@@ -145,17 +187,24 @@ export default function CmsReviewModal({
         </div>
 
         <div className={styles.btnRow} style={{ justifyContent: "flex-end", marginTop: 16 }}>
+          {!canPublish && (
+            <span className={styles.badgeDraft} style={{ marginRight: "auto" }}>
+              Publish permission ({permLabel}) required to publish live
+            </span>
+          )}
           <button type="button" className={styles.btnSecondary} onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button
-            type="button"
-            className={styles.btnPrimary}
-            onClick={onConfirmPublish}
-            disabled={busy}
-          >
-            {busy ? "Publishing..." : actionLabel}
-          </button>
+          {canPublish && (
+            <button
+              type="button"
+              className={styles.btnPrimary}
+              onClick={onConfirmPublish}
+              disabled={busy}
+            >
+              {busy ? "Publishing..." : actionLabel}
+            </button>
+          )}
         </div>
       </div>
     </div>

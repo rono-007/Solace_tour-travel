@@ -9,11 +9,28 @@ export async function deleteImageObject(
   objectKey: string,
 ): Promise<void> {
   const { client, config } = createS3Client(bindings);
-  await client.send(
-    new DeleteObjectCommand({
-      Bucket: config.bucket,
-      Key: objectKey,
-    }),
-    { abortSignal: AbortSignal.timeout(STORAGE_OPERATION_TIMEOUT_MS) },
-  );
+  try {
+    await client.send(
+      new DeleteObjectCommand({
+        Bucket: config.bucket,
+        Key: objectKey,
+      }),
+      { abortSignal: AbortSignal.timeout(STORAGE_OPERATION_TIMEOUT_MS) },
+    );
+  } catch (err: unknown) {
+    const candidate = err as {
+      name?: string;
+      Code?: string;
+      $metadata?: { httpStatusCode?: number };
+    };
+    if (
+      candidate?.name === "NoSuchKey" ||
+      candidate?.name === "NotFound" ||
+      candidate?.Code === "NoSuchKey" ||
+      candidate?.$metadata?.httpStatusCode === 404
+    ) {
+      return;
+    }
+    throw err;
+  }
 }

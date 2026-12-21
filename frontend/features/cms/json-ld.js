@@ -109,3 +109,61 @@ export function buildTourPackageJsonLd({ plan, typeLabel, siteUrl = "" }) {
     ],
   };
 }
+
+export function buildCollectionJsonLd({
+  title,
+  description,
+  pathname = "/",
+  siteUrl = "",
+  breadcrumbs = [],
+}) {
+  const base = siteUrl ? siteUrl.replace(/\/$/, "") : "";
+  const resolvedUrl = base ? `${base}${pathname}` : pathname;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: breadcrumbs.map((crumb, idx) => ({
+          "@type": "ListItem",
+          position: idx + 1,
+          name: crumb.name,
+          ...(crumb.path ? { item: `${base}${crumb.path}` } : {}),
+        })),
+      },
+      {
+        "@type": "CollectionPage",
+        name: title,
+        ...(description ? { description } : {}),
+        url: resolvedUrl,
+      },
+    ],
+  };
+}
+
+export function buildGuideJsonLd({ guide, siteUrl = "" }) {
+  if (!guide) return null;
+  const base = siteUrl ? siteUrl.replace(/\/$/, "") : "";
+  const guidePath = `/travel-guides/${guide.slug}`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
+          { "@type": "ListItem", position: 2, name: "Travel guides", item: `${base}/travel-guides` },
+          { "@type": "ListItem", position: 3, name: guide.title, item: `${base}${guidePath}` },
+        ],
+      },
+      {
+        "@type": "Article",
+        headline: guide.title,
+        description: guide.summary,
+        url: `${base}${guidePath}`,
+        author: { "@type": "Organization", name: "Solace Tours and Travels" },
+        publisher: { "@type": "Organization", name: "Solace Tours and Travels" },
+      },
+    ],
+  };
+}

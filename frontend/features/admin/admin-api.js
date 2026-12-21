@@ -9,7 +9,7 @@ export class AdminApiError extends Error {
   }
 }
 
-export async function adminApi(path, options = {}) {
+export async function adminApiWithMeta(path, options = {}) {
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
   const isFormData =
     typeof FormData !== "undefined" && options.body instanceof FormData;
@@ -50,7 +50,15 @@ export async function adminApi(path, options = {}) {
     );
   }
 
-  return json?.data ?? json;
+  return {
+    data: json?.data ?? json,
+    meta: json?.meta ?? null,
+  };
+}
+
+export async function adminApi(path, options = {}) {
+  const { data } = await adminApiWithMeta(path, options);
+  return data;
 }
 
 export async function triggerFrontendRevalidate(options = {}) {

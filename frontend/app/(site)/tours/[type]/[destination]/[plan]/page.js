@@ -15,6 +15,7 @@ import {
   buildTourPackageJsonLd,
   JsonLdScript,
 } from "../../../../../../features/cms/json-ld";
+import { guides } from "../../../../../../features/guides/guides";
 import ItineraryTimeline from "./itinerary-timeline";
 import styles from "./plan.module.css";
 
@@ -43,10 +44,13 @@ async function resolveTourRecord(type, destination, plan) {
 export async function generateMetadata({ params }) {
   const { type, destination, plan } = await params;
   const { record, isPreview } = await resolveTourRecord(type, destination, plan);
+  const destinationLabel = record.destinationName || formatSlug(destination);
+  const styleLabel = record.format === "shared" ? "group" : "private";
+  const fallbackDescription = `${record.days}-day / ${record.nights}-night ${styleLabel} ${destinationLabel} itinerary: ${record.summary} Customise dates, stays, and pace with Solace.`;
   // Prevent duplicate canonical URLs across categories by always preferring record.canonicalPath
   return buildCmsMetadata(record.seo, {
-    title: record.title,
-    description: record.summary,
+    title: `${record.title} (${record.days} Days) | Solace`,
+    description: fallbackDescription,
     canonical: record.canonicalPath || `/tours/${type}/${destination}/${plan}`,
     ogImageUrl: record.coverImage?.url || "/assets/alpine-lake.webp",
     forceNoindex: isPreview,
@@ -171,6 +175,7 @@ export default async function PlanPage({ params, searchParams }) {
               <div className={styles.heroFrame}>
                 <Media
                   image={record.coverImage}
+                  priority
                   sizes="(max-width: 960px) 92vw, 560px"
                 />
                 <div className={styles.heroScrim} aria-hidden="true" />
@@ -226,6 +231,16 @@ export default async function PlanPage({ params, searchParams }) {
                   </ul>
                 </div>
               </section>
+              {(() => {
+                const matchingGuide = guides.find((g) => g.destination === destination);
+                return matchingGuide ? (
+                  <p style={{ marginTop: "1.5rem" }}>
+                    <Link href={`/travel-guides/${matchingGuide.slug}`}>
+                      Read our travel guide: {matchingGuide.title} ↗
+                    </Link>
+                  </p>
+                ) : null;
+              })()}
             </div>
 
             {tpl.showEnquirySidebar !== false && (

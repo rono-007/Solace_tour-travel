@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, lte, or } from "drizzle-orm";
 import { requireEmailConfig } from "../config/env";
 import { createDb } from "../database/client";
-import { auditLogs, emailOutbox, emailOutboxEvents } from "../database/schema";
+import { emailOutbox } from "../database/schema";
 import { EmailDeliveryError, sendViaResend } from "../services/email/resend";
 import type { AppBindings } from "../types/env";
 
@@ -26,7 +26,7 @@ export async function processEmailOutboxBatch(bindings: AppBindings): Promise<{
   }
 
   const db = createDb(bindings.DB);
-  const now = Math.floor(Date.now() / 1000);
+  const scanNow = Math.floor(Date.now() / 1000);
 
   const dueJobs = await db
     .select()
@@ -34,8 +34,8 @@ export async function processEmailOutboxBatch(bindings: AppBindings): Promise<{
     .where(
       and(
         or(eq(emailOutbox.state, "pending"), eq(emailOutbox.state, "processing")),
-        lte(emailOutbox.nextAttemptAt, now),
-        or(isNull(emailOutbox.leaseUntil), lte(emailOutbox.leaseUntil, now)),
+        lte(emailOutbox.nextAttemptAt, scanNow),
+        or(isNull(emailOutbox.leaseUntil), lte(emailOutbox.leaseUntil, scanNow)),
       ),
     )
     .orderBy(asc(emailOutbox.nextAttemptAt))
@@ -47,17 +47,18 @@ export async function processEmailOutboxBatch(bindings: AppBindings): Promise<{
   let failed = 0;
 
   for (const job of dueJobs) {
+    const claimNow = Math.floor(Date.now() / 1000);
     const leaseToken = crypto.randomUUID();
-    const leaseUntil = now + LEASE_DURATION_SECONDS;
+    const leaseUntil = claimNow + LEASE_DURATION_SECONDS;
 
     const claimResult = await db
       .update(emailOutbox)
       .set({
         state: "processing",
-        processingStartedAt: now,
+        processingStartedAt: claimNow,
         leaseToken,
         leaseUntil,
-        updatedAt: now,
+        updatedAt: claimNow,
       })
       .where(
         and(
@@ -65,7 +66,7 @@ export async function processEmailOutboxBatch(bindings: AppBindings): Promise<{
           or(eq(emailOutbox.state, "pending"), eq(emailOutbox.state, "processing")),
           or(
             isNull(emailOutbox.leaseUntil),
-            lte(emailOutbox.leaseUntil, now),
+            lte(emailOutbox.leaseUntil, claimNow),
           ),
         ),
       )
@@ -79,34 +80,40 @@ export async function processEmailOutboxBatch(bindings: AppBindings): Promise<{
     try {
       const result = await sendViaResend(emailConfig, {
         enquiryId: job.enquiryId,
-        attemptNumber,
+        deliveryGeneration: job.deliveryGeneration,
         replyTo: job.replyTo,
         subject: job.subject,
         bodyText: job.bodyText,
       });
 
       const finishedAt = Math.floor(Date.now() / 1000);
-      await bindings.DB.batch([
-        bindings.DB.prepare(
-          `UPDATE email_outbox
-           SET state = 'sent', provider_message_id = ?, processing_started_at = NULL,
-               lease_token = NULL, lease_until = NULL, last_error_code = NULL,
-               attempt_count = ?, updated_at = ?
-           WHERE id = ? AND lease_token = ?`,
-        ).bind(result.providerMessageId, attemptNumber, finishedAt, job.id, leaseToken),
-        bindings.DB.prepare(
-          `INSERT INTO email_outbox_events (
-            id, outbox_id, enquiry_id, event_type, attempt_number, provider_message_id, request_id, created_at
-          ) VALUES (?, ?, ?, 'sent', ?, ?, 'cron', ?)`,
-        ).bind(
+      const updated = await bindings.DB.prepare(
+        `UPDATE email_outbox
+         SET state = 'sent', provider_message_id = ?, processing_started_at = NULL,
+             lease_token = NULL, lease_until = NULL, last_error_code = NULL,
+             attempt_count = ?, updated_at = ?
+         WHERE id = ? AND lease_token = ?
+         RETURNING id`,
+      )
+        .bind(result.providerMessageId, attemptNumber, finishedAt, job.id, leaseToken)
+        .first<{ id: string }>();
+
+      if (!updated) continue;
+
+      await bindings.DB.prepare(
+        `INSERT INTO email_outbox_events (
+          id, outbox_id, enquiry_id, event_type, attempt_number, provider_message_id, request_id, created_at
+        ) VALUES (?, ?, ?, 'sent', ?, ?, 'cron', ?)`,
+      )
+        .bind(
           crypto.randomUUID(),
           job.id,
           job.enquiryId,
           attemptNumber,
           result.providerMessageId,
           finishedAt,
-        ),
-      ]);
+        )
+        .run();
       sent += 1;
     } catch (error) {
       const isRetryable =
@@ -120,14 +127,15 @@ export async function processEmailOutboxBatch(bindings: AppBindings): Promise<{
       const finishedAt = Math.floor(Date.now() / 1000);
       const nextState = exhausted ? "failed" : "pending";
 
-      const stmts = [
-        bindings.DB.prepare(
-          `UPDATE email_outbox
-           SET state = ?, attempt_count = ?, next_attempt_at = ?,
-               processing_started_at = NULL, lease_token = NULL, lease_until = NULL,
-               last_error_code = ?, updated_at = ?
-           WHERE id = ? AND lease_token = ?`,
-        ).bind(
+      const updated = await bindings.DB.prepare(
+        `UPDATE email_outbox
+         SET state = ?, attempt_count = ?, next_attempt_at = ?,
+             processing_started_at = NULL, lease_token = NULL, lease_until = NULL,
+             last_error_code = ?, updated_at = ?
+         WHERE id = ? AND lease_token = ?
+         RETURNING id`,
+      )
+        .bind(
           nextState,
           attemptNumber,
           exhausted ? finishedAt : finishedAt + delaySeconds,
@@ -135,7 +143,12 @@ export async function processEmailOutboxBatch(bindings: AppBindings): Promise<{
           finishedAt,
           job.id,
           leaseToken,
-        ),
+        )
+        .first<{ id: string }>();
+
+      if (!updated) continue;
+
+      const followUpStmts = [
         bindings.DB.prepare(
           `INSERT INTO email_outbox_events (
             id, outbox_id, enquiry_id, event_type, attempt_number, error_code, request_id, created_at
@@ -152,27 +165,26 @@ export async function processEmailOutboxBatch(bindings: AppBindings): Promise<{
       ];
 
       if (exhausted) {
-        await db.insert(auditLogs).values({
-          id: crypto.randomUUID(),
-          actorId: null,
-          actorEmail: "system",
-          actorRole: "system",
-          action: "email_outbox.permanent_failure",
-          resourceType: "email_outbox",
-          resourceId: job.id,
-          result: "failure",
-          changesJson: JSON.stringify({
-            enquiryId: job.enquiryId,
-            attemptCount: attemptNumber,
-            errorCode,
-          }),
-          requestId: "cron",
-          ipHash: "",
-          createdAt: finishedAt,
-        });
+        followUpStmts.push(
+          bindings.DB.prepare(
+            `INSERT INTO audit_logs (
+              id, actor_id, actor_email, actor_role, action, resource_type, resource_id,
+              result, changes_json, request_id, ip_hash, created_at
+            ) VALUES (?, NULL, 'system', 'system', 'email_outbox.permanent_failure', 'email_outbox', ?, 'failure', ?, 'cron', '', ?)`,
+          ).bind(
+            crypto.randomUUID(),
+            job.id,
+            JSON.stringify({
+              enquiryId: job.enquiryId,
+              attemptCount: attemptNumber,
+              errorCode,
+            }),
+            finishedAt,
+          ),
+        );
       }
 
-      await bindings.DB.batch(stmts);
+      await bindings.DB.batch(followUpStmts);
 
       if (exhausted) {
         failed += 1;

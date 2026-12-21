@@ -185,44 +185,87 @@ export async function updateTourPackageService(
     throw new ConflictError("Tour package was modified concurrently.");
   }
 
+  // When updating a staged draft on an already-published tour, preserve any existing draft fields
+  // that the caller did not explicitly override (e.g., Quick Edit updating only `seo`).
+  const stagedBase =
+    existing.status === "published" &&
+    patch.saveAsDraft === true &&
+    existing.draftJson
+      ? parseJsonSafe<Partial<TourPackageWriteInput>>(existing.draftJson, {})
+      : null;
+
   const merged: TourPackageWriteInput = {
-    slug: patch.slug ?? existing.slug,
-    title: patch.title ?? existing.title,
-    destinationId: patch.destinationId ?? existing.destinationId,
+    slug: patch.slug ?? stagedBase?.slug ?? existing.slug,
+    title: patch.title ?? stagedBase?.title ?? existing.title,
+    destinationId:
+      patch.destinationId ?? stagedBase?.destinationId ?? existing.destinationId,
     classification: (patch.classification ??
+      stagedBase?.classification ??
       existing.classification) as TourPackageWriteInput["classification"],
-    format: (patch.format ?? existing.format) as TourPackageWriteInput["format"],
-    categoryIds: patch.categoryIds ?? existingCatIds,
-    summary: patch.summary ?? existing.summary,
-    description: patch.description ?? existing.description,
-    days: patch.days ?? existing.days,
-    nights: patch.nights ?? existing.nights,
-    minTravellers: patch.minTravellers ?? existing.minTravellers,
-    maxTravellers: patch.maxTravellers ?? existing.maxTravellers,
+    format: (patch.format ??
+      stagedBase?.format ??
+      existing.format) as TourPackageWriteInput["format"],
+    categoryIds:
+      patch.categoryIds ?? stagedBase?.categoryIds ?? existingCatIds,
+    summary: patch.summary ?? stagedBase?.summary ?? existing.summary,
+    description:
+      patch.description ?? stagedBase?.description ?? existing.description,
+    days: patch.days ?? stagedBase?.days ?? existing.days,
+    nights: patch.nights ?? stagedBase?.nights ?? existing.nights,
+    minTravellers:
+      patch.minTravellers ?? stagedBase?.minTravellers ?? existing.minTravellers,
+    maxTravellers:
+      patch.maxTravellers ?? stagedBase?.maxTravellers ?? existing.maxTravellers,
     minDepartureTravellers:
-      patch.minDepartureTravellers ?? existing.minDepartureTravellers,
+      patch.minDepartureTravellers ??
+      stagedBase?.minDepartureTravellers ??
+      existing.minDepartureTravellers,
     travellerRules:
-      patch.travellerRules ?? parseTravellerRules(existing.travellerRulesJson),
-    itinerary: patch.itinerary ?? parseJsonSafe(existing.itineraryJson, []),
-    inclusions: patch.inclusions ?? parseJsonSafe(existing.inclusionsJson, []),
-    exclusions: patch.exclusions ?? parseJsonSafe(existing.exclusionsJson, []),
+      patch.travellerRules ??
+      stagedBase?.travellerRules ??
+      parseTravellerRules(existing.travellerRulesJson),
+    itinerary:
+      patch.itinerary ??
+      stagedBase?.itinerary ??
+      parseJsonSafe(existing.itineraryJson, []),
+    inclusions:
+      patch.inclusions ??
+      stagedBase?.inclusions ??
+      parseJsonSafe(existing.inclusionsJson, []),
+    exclusions:
+      patch.exclusions ??
+      stagedBase?.exclusions ??
+      parseJsonSafe(existing.exclusionsJson, []),
     coverImageId:
       patch.coverImageId === undefined
-        ? existing.coverImageId
+        ? stagedBase?.coverImageId === undefined
+          ? existing.coverImageId
+          : stagedBase.coverImageId
         : patch.coverImageId,
-    gallery: patch.gallery ?? parseJsonSafe(existing.galleryJson, []),
+    gallery:
+      patch.gallery ??
+      stagedBase?.gallery ??
+      parseJsonSafe(existing.galleryJson, []),
     additionalInfo:
-      patch.additionalInfo ?? parseJsonSafe(existing.additionalInfoJson, {}),
+      patch.additionalInfo ??
+      stagedBase?.additionalInfo ??
+      parseJsonSafe(existing.additionalInfoJson, {}),
     seo:
       patch.seo ??
+      stagedBase?.seo ??
       (existing.seoJson
         ? cmsSeoSchema.parse(parseJsonSafe(existing.seoJson, {}))
         : undefined),
     themeKey: (patch.themeKey ??
+      stagedBase?.themeKey ??
       existing.themeKey) as TourPackageWriteInput["themeKey"],
-    isSample: patch.isSample ?? existing.isSample === 1,
-    isFeatured: patch.isFeatured ?? existing.isFeatured === 1,
-    status: (patch.status ?? existing.status) as TourPackageWriteInput["status"],
+    isSample:
+      patch.isSample ?? stagedBase?.isSample ?? existing.isSample === 1,
+    isFeatured:
+      patch.isFeatured ?? stagedBase?.isFeatured ?? existing.isFeatured === 1,
+    status: (patch.status ??
+      stagedBase?.status ??
+      existing.status) as TourPackageWriteInput["status"],
   };
 
   const validated = tourPackageWriteSchema.parse(merged);
@@ -349,12 +392,16 @@ export async function publishTourPackageService(
   c: Context<AppEnv>,
   id: string,
   actorId: string | null = null,
+  expectedVersion?: number,
 ) {
   const db = createDb(c.env.DB);
   const current = await findAdminPackageById(db, id, false);
   if (!current) throw new NotFoundError("Tour package not found.");
 
   const { pkg: existing, categoryIds } = current;
+  if (expectedVersion !== undefined && existing.version !== expectedVersion) {
+    throw new ConflictError("Tour package was modified concurrently.");
+  }
   const now = Math.floor(Date.now() / 1000);
 
   if (existing.draftJson) {

@@ -51,6 +51,8 @@ export const mediaCleanupJobs = sqliteTable(
     attemptCount: integer("attempt_count").notNull().default(0),
     maxAttempts: integer("max_attempts").notNull().default(5),
     nextAttemptAt: integer("next_attempt_at").notNull(),
+    leaseToken: text("lease_token"),
+    leaseUntil: integer("lease_until"),
     lastError: text("last_error"),
     createdAt: integer("created_at")
       .notNull()
@@ -61,5 +63,6 @@ export const mediaCleanupJobs = sqliteTable(
   },
   (table) => [
     index("idx_media_cleanup_due").on(table.state, table.nextAttemptAt),
+    index("idx_media_cleanup_lease").on(table.state, table.leaseUntil),
   ],
 );

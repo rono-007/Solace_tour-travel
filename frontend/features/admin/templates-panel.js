@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import { useAdminBreadcrumb } from "./admin-context";
 import RevalidatePendingBanner from "./revalidate-banner";
 import styles from "./admin.module.css";
 
-export default function TemplatesPanel({ staff }) {
+export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
   const perms = new Set(staff?.permissions || []);
   const canWrite = perms.has("cms:write");
   const canPublish = perms.has("cms:publish");
@@ -49,9 +50,11 @@ export default function TemplatesPanel({ staff }) {
     }
   }
 
+  useAdminBreadcrumb("Templates", doc ? doc.title : "");
+
   useEffect(() => {
-    loadTemplates(null);
-  }, []);
+    loadTemplates(initialTemplateId || null);
+  }, [initialTemplateId]);
 
   async function saveDraft() {
     if (!doc) return;

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import { useAdminBreadcrumb } from "./admin-context";
 import RevalidatePendingBanner from "./revalidate-banner";
 import styles from "./admin.module.css";
 
@@ -18,10 +19,12 @@ export default function MediaPanel({ staff }) {
   const [notice, setNotice] = useState("");
   const [pendingRevalidate, setPendingRevalidate] = useState(null);
 
+  useAdminBreadcrumb("Media", "Asset Library");
+
   async function loadMedia() {
     setError("");
     try {
-      const data = await adminApi("/media?limit=100");
+      const data = await adminApi("/media?limit=50");
       setItems(Array.isArray(data) ? data : []);
     } catch (e) {
       setError(e.message || "Failed to load media library.");

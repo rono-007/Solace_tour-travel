@@ -123,7 +123,7 @@ export async function atomicUpdateUser(
     name: string;
     roleId: string;
     isActive: number;
-    tokenValidAfter: number;
+    tokenValidAfter?: number;
     passwordHash?: string | null;
     passwordUpdatedAt?: number | null;
     expectedVersion: number;
@@ -131,6 +131,12 @@ export async function atomicUpdateUser(
     protectLastSuperAdmin: boolean;
   },
 ): Promise<{ id: string; version: number } | null> {
+  const tokenCutoffClause =
+    params.tokenValidAfter !== undefined
+      ? ", token_valid_after = MAX(token_valid_after, ?)"
+      : "";
+  const tokenCutoffBinds =
+    params.tokenValidAfter !== undefined ? [params.tokenValidAfter] : [];
   const passwordSetClause =
     params.passwordHash !== undefined
       ? ", password_hash = ?, password_updated_at = ?"
@@ -144,7 +150,7 @@ export async function atomicUpdateUser(
     return d1
       .prepare(
         `UPDATE users
-         SET name = ?, role_id = ?, is_active = ?, token_valid_after = ?, version = version + 1, updated_at = ?${passwordSetClause}
+         SET name = ?, role_id = ?, is_active = ?${tokenCutoffClause}, version = version + 1, updated_at = ?${passwordSetClause}
          WHERE id = ? AND version = ? AND deleted_at IS NULL
            AND (
              SELECT COUNT(*)
@@ -158,7 +164,7 @@ export async function atomicUpdateUser(
         params.name,
         params.roleId,
         params.isActive,
-        params.tokenValidAfter,
+        ...tokenCutoffBinds,
         params.now,
         ...passwordBinds,
         params.id,
@@ -171,7 +177,7 @@ export async function atomicUpdateUser(
   return d1
     .prepare(
       `UPDATE users
-       SET name = ?, role_id = ?, is_active = ?, token_valid_after = ?, version = version + 1, updated_at = ?${passwordSetClause}
+       SET name = ?, role_id = ?, is_active = ?${tokenCutoffClause}, version = version + 1, updated_at = ?${passwordSetClause}
        WHERE id = ? AND version = ? AND deleted_at IS NULL
        RETURNING id, version`,
     )
@@ -179,7 +185,7 @@ export async function atomicUpdateUser(
       params.name,
       params.roleId,
       params.isActive,
-      params.tokenValidAfter,
+      ...tokenCutoffBinds,
       params.now,
       ...passwordBinds,
       params.id,

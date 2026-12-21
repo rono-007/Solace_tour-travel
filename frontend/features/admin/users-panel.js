@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { adminApi } from "./admin-api";
+import { useAdminBreadcrumb } from "./admin-context";
 import styles from "./admin.module.css";
 
 const ROLES = [
@@ -28,6 +29,8 @@ export default function UsersPanel({ staff }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  useAdminBreadcrumb("Staff", editing ? editing.name : "Team & Roles");
 
   async function loadUsers() {
     setError("");

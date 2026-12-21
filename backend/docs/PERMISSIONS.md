@@ -35,7 +35,7 @@ Canonical roles introduced in `migrations/0002_rbac_roles_and_guards.sql`:
 | `enquiries:write` | Yes | Yes | — | Scoped (`assignedTo`) | — |
 | `enquiries:assign` | Yes | Yes | — | — | — |
 | `enquiries:retry` | Yes | Yes | — | — | — |
-| `enquiries:export` | Yes | Yes | — | — | — |
+| `enquiries:export` | Yes | Yes | — | — *(scoped to `assignedTo` unless `enquiries:read_all` is also granted)* | — |
 | `users:read` | Yes | Yes | — | — | — |
 | `users:write` | Yes | Non-SuperAdmin only | — | — | — |
 | `users:manage_admins` | Yes | — | — | — | — |

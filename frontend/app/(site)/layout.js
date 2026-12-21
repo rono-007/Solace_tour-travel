@@ -8,7 +8,7 @@ import { getPublicSiteCms } from "../../features/cms/cms.server";
 
 export async function generateMetadata() {
   const { siteUrl } = await getPublicConfig();
-  return { metadataBase: new URL(siteUrl) };
+  return { metadataBase: new URL(siteUrl || "https://solacetour.in") };
 }
 
 export default async function SiteLayout({ children }) {

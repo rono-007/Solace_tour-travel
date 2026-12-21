@@ -2,6 +2,8 @@ import Link from "next/link";
 import Cards from "../../../features/tours/cards";
 import { getDestinations, getTypes } from "../../../features/tours/catalogue.server";
 import { pageMetadata, tripQuery } from "../../../lib/metadata";
+import { getPublicConfig } from "../../../lib/config.server";
+import { buildCollectionJsonLd, JsonLdScript } from "../../../features/cms/json-ld";
 import styles from "./hub.module.css";
 
 export const dynamic = "force-dynamic";
@@ -13,15 +15,29 @@ export const metadata = pageMetadata(
 );
 
 export default async function TourHub({ searchParams }) {
-  const types = await getTypes();
+  const [types, publicConfig] = await Promise.all([
+    getTypes(),
+    getPublicConfig().catch(() => ({ siteUrl: "" })),
+  ]);
   const groups = await Promise.all(types.map(async (type) => ({
     type,
     destinations: await getDestinations(type.slug),
   })));
   const query = tripQuery(await searchParams);
+  const jsonLd = buildCollectionJsonLd({
+    title: "Tour packages by destination and travel style",
+    description: "Browse Solace tour packages by travel style and destination, then compare day-by-day itineraries.",
+    pathname: "/tours",
+    siteUrl: publicConfig.siteUrl || "",
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Tour packages", path: "/tours" },
+    ],
+  });
 
   return (
     <main className="catalogue wrap">
+      <JsonLdScript data={jsonLd} />
       <h1>Tour packages</h1>
       <p className="lead">Choose a travel style, then explore destinations and day-by-day itineraries.</p>
       {groups.map(({ type, destinations }) => (

@@ -1,5 +1,6 @@
 import { cookies, draftMode } from "next/headers";
 import { backendFetch, hasBackendConnection } from "../../lib/api.server";
+import { buildCmsMetadata } from "../../lib/seo-metadata";
 import {
   FALLBACK_APPEARANCE,
   FALLBACK_COPY,
@@ -124,10 +125,13 @@ export async function getPreviewTourPlan(typeSlug, destSlug, planSlug) {
 
   const cookieHeader = (await cookies()).toString();
   try {
-    const list = await fetchJsonSafe("/admin/tours?limit=100", {
-      cache: "no-store",
-      headers: cookieHeader ? { cookie: cookieHeader } : {},
-    });
+    const list = await fetchJsonSafe(
+      `/admin/tours?q=${encodeURIComponent(planSlug)}&limit=50`,
+      {
+        cache: "no-store",
+        headers: cookieHeader ? { cookie: cookieHeader } : {},
+      },
+    );
     const match = Array.isArray(list)
       ? list.find((p) => p.slug === planSlug)
       : null;
@@ -151,38 +155,4 @@ export async function getPreviewTourPlan(typeSlug, destSlug, planSlug) {
   }
 }
 
-export function buildCmsMetadata(seo = {}, fallback = {}) {
-  const title = seo.seoTitle || fallback.title || "Solace Tours and Travels";
-  const description =
-    seo.metaDescription ||
-    fallback.description ||
-    "Thoughtfully paced journeys, stays, and flights tailored by Solace Tours and Travels.";
-  const canonical = seo.canonicalUrl || fallback.canonical || undefined;
-  const ogTitle = seo.ogTitle || title;
-  const ogDescription = seo.ogDescription || description;
-  const ogImageUrl = seo.ogImageUrl || fallback.ogImageUrl || "/assets/alpine-lake.webp";
-  const noindex = Boolean(seo.noindex || fallback.forceNoindex);
-  const nofollow = Boolean(seo.nofollow || fallback.forceNoindex);
-
-  return {
-    title,
-    description,
-    ...(canonical ? { alternates: { canonical } } : {}),
-    robots: {
-      index: !noindex,
-      follow: !nofollow,
-    },
-    openGraph: {
-      title: ogTitle,
-      description: ogDescription,
-      ...(ogImageUrl ? { images: [{ url: ogImageUrl }] } : {}),
-      type: "website",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: ogTitle,
-      description: ogDescription,
-      ...(ogImageUrl ? { images: [ogImageUrl] } : {}),
-    },
-  };
-}
+export { buildCmsMetadata };

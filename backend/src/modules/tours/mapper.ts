@@ -58,6 +58,7 @@ export function formatCoverImage(
 export function formatAdminPackage(
   pkg: typeof tourPackages.$inferSelect,
   categoryIds: string[],
+  coverMedia?: { url: string; alt: string } | null,
 ) {
   return {
     id: pkg.id,
@@ -84,6 +85,7 @@ export function formatAdminPackage(
       {},
     ),
     coverImageId: pkg.coverImageId,
+    ...(coverMedia !== undefined ? { coverImage: coverMedia } : {}),
     themeKey: pkg.themeKey,
     seo: parseJsonSafe<Record<string, unknown>>(pkg.seoJson, {}),
     draft: pkg.draftJson

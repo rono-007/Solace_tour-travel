@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { adminApi } from "./admin-api";
+import { useAdminBreadcrumb } from "./admin-context";
 import styles from "./admin.module.css";
 
 export default function AuditPanel() {
   const [logs, setLogs] = useState([]);
   const [resourceFilter, setResourceFilter] = useState("");
   const [error, setError] = useState("");
+
+  useAdminBreadcrumb("Audit log", resourceFilter ? `Filter: ${resourceFilter}` : "All Events");
 
   async function loadLogs() {
     setError("");

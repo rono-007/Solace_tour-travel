@@ -75,9 +75,10 @@ export function proxy(request) {
     return response;
   }
 
-  // Main host / workers.dev: mark admin, preview, and admin APIs as strictly noindex
+  // Main host / workers.dev: mark workers.dev mirror, admin, preview, and admin APIs as strictly noindex
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   if (
+    hostname.endsWith(".workers.dev") ||
     pathname.startsWith("/admin") ||
     pathname.startsWith("/api/admin") ||
     nextUrl.searchParams.has("preview")

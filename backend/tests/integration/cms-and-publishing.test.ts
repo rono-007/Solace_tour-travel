@@ -1064,4 +1064,229 @@ describe("CMS, publishing, revisions, RBAC, and media dependency protection", ()
     expect(sumJson.data).toHaveProperty("eventsByType");
     expect(sumJson.data).not.toHaveProperty("byEventType");
   });
+
+  it("supports paginated search beyond 50+ tours, SEO filters, draft-preserving Quick Edit, and publish version checks", async () => {
+    const adminToken = await issueStaffToken("admin");
+    const now = Math.floor(Date.now() / 1000);
+    const seededDestId = "44444444-4444-4444-8444-444444440099";
+    const seededCatId = "33333333-3333-4333-8333-333333330099";
+
+    testEnv.sqlite
+      .prepare(
+        `INSERT INTO destinations (id, slug, name, country, region, classification, summary, description, status, version, created_at, updated_at)
+         VALUES (?, 'spiti-valley-seo', 'Spiti Valley', 'India', 'Himachal', 'domestic', 'High altitude monasteries', 'Rich description', 'published', 1, ?, ?)`,
+      )
+      .run(seededDestId, now, now);
+    testEnv.sqlite
+      .prepare(
+        `INSERT INTO tour_categories (id, slug, label, caption, icon, sort_order, status, version, created_at, updated_at)
+         VALUES (?, 'domestic-seo', 'Domestic', 'Domestic routes', 'compass', 1, 'published', 1, ?, ?)`,
+      )
+      .run(seededCatId, now, now);
+
+    // Create an older target tour with an edited itinerary staged in draft_json, then push >55 newer tours above it
+    const olderCreateRes = await app.request(
+      "/api/v1/admin/tours",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          slug: "legacy-spiti-expedition-seo",
+          title: "Legacy Spiti Expedition",
+          destinationId: seededDestId,
+          classification: "domestic",
+          format: "private",
+          categoryIds: [seededCatId],
+          summary: "Quiet high-altitude monastery valleys.",
+          description: "Live Spiti overview description.",
+          days: 2,
+          nights: 1,
+          minTravellers: 1,
+          maxTravellers: 10,
+          minDepartureTravellers: 1,
+          travellerRules: {
+            adultsMin: 1,
+            childrenAllowed: true,
+            infantsAllowed: true,
+            countChildrenTowardOccupancy: true,
+            countInfantsTowardOccupancy: false,
+          },
+          itinerary: [
+            { day: 1, title: "Live Arrival", description: "Original arrival" },
+            { day: 2, title: "Live Departure", description: "Original departure" },
+          ],
+          inclusions: ["Breakfast"],
+          exclusions: ["Airfare"],
+          themeKey: "alpine",
+          status: "published",
+          seo: {
+            seoTitle: "Live Spiti SEO Title",
+            metaDescription: "Live Spiti meta description",
+            noindex: false,
+          },
+        }),
+      },
+      testEnv.bindings,
+    );
+    expect(olderCreateRes.status).toBe(201);
+    const olderPkg = ((await olderCreateRes.json()) as { data: { id: string; version: number } }).data;
+
+    // Stage an itinerary change on the published tour
+    const stageItineraryRes = await app.request(
+      `/api/v1/admin/tours/${olderPkg.id}`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          version: olderPkg.version,
+          saveAsDraft: true,
+          itinerary: [
+            { day: 1, title: "Draft Day 1 Arrival", description: "Acclimatize in Shimla" },
+            { day: 2, title: "Draft Day 2 Kalpa", description: "Mountain drive" },
+          ],
+          revisionSummary: "Staged itinerary edit",
+        }),
+      },
+      testEnv.bindings,
+    );
+    expect(stageItineraryRes.status).toBe(200);
+    const stagedVer = ((await stageItineraryRes.json()) as { data: { version: number } }).data.version;
+
+    // Insert 55 newer tours directly in SQLite (simulating older tour sitting on page 3+)
+    const nowPlus = Math.floor(Date.now() / 1000) + 1000;
+    for (let i = 0; i < 55; i += 1) {
+      const id = `99999999-1111-4111-8111-${String(i).padStart(12, "0")}`;
+      testEnv.sqlite
+        .prepare(
+          `INSERT INTO tour_packages (
+            id, destination_id, slug, title, classification, format, summary, description,
+            days, nights, min_travellers, max_travellers, min_departure_travellers,
+            traveller_rules_json, itinerary_json, inclusions_json, exclusions_json,
+            gallery_json, additional_info_json, seo_json, theme_key,
+            is_sample, is_featured, status, published_at, version, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, 'domestic', 'private', 'Bulk tour summary', 'Bulk desc',
+            3, 2, 1, 10, 1, '{"adultsMin":1}', '[]', '[]', '[]', '[]', '{}', ?, 'solace',
+            0, 0, 'published', ?, 1, ?, ?)`,
+        )
+        .run(
+          id,
+          seededDestId,
+          `bulk-tour-${i}`,
+          `Bulk Tour ${i}`,
+          i === 0 ? JSON.stringify({ noindex: true, seoTitle: "" }) : JSON.stringify({}),
+          nowPlus + i,
+          nowPlus + i,
+          nowPlus + i,
+        );
+    }
+
+    // Page 1 shows newest 25; page 3 includes the older tour
+    const page1Res = await app.request(
+      "/api/v1/admin/tours?page=1&limit=25",
+      { headers: { Authorization: `Bearer ${adminToken}` } },
+      testEnv.bindings,
+    );
+    expect(page1Res.status).toBe(200);
+    const page1Json = (await page1Res.json()) as {
+      data: Array<{ id: string }>;
+      meta: { total: number; totalPages: number; page: number };
+    };
+    expect(page1Json.meta.total).toBeGreaterThanOrEqual(56);
+    expect(page1Json.meta.totalPages).toBeGreaterThanOrEqual(3);
+    expect(page1Json.data.some((t) => t.id === olderPkg.id)).toBe(false);
+
+    // Search q finds older tour uniquely by title/slug regardless of page offset
+    const searchRes = await app.request(
+      "/api/v1/admin/tours?q=Expedition&limit=25&page=1",
+      { headers: { Authorization: `Bearer ${adminToken}` } },
+      testEnv.bindings,
+    );
+    expect(searchRes.status).toBe(200);
+    const searchJson = (await searchRes.json()) as { data: Array<{ id: string }> };
+    expect(searchJson.data.some((t) => t.id === olderPkg.id)).toBe(true);
+
+    // Visibility filter finds noindex record
+    const noindexRes = await app.request(
+      "/api/v1/admin/tours?visibility=noindex&limit=25",
+      { headers: { Authorization: `Bearer ${adminToken}` } },
+      testEnv.bindings,
+    );
+    expect(noindexRes.status).toBe(200);
+    const noindexJson = (await noindexRes.json()) as { data: Array<{ slug: string }> };
+    expect(noindexJson.data.some((t) => t.slug === "bulk-tour-0")).toBe(true);
+
+    // Quick Edit SEO only (with saveAsDraft: true) MUST preserve the staged 2-day itinerary and keep live untouched
+    const quickEditRes = await app.request(
+      `/api/v1/admin/tours/${olderPkg.id}`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          version: stagedVer,
+          saveAsDraft: true,
+          seo: {
+            seoTitle: "Quick Edited Spiti Title",
+            metaDescription: "Quick edited meta description for Spiti",
+          },
+        }),
+      },
+      testEnv.bindings,
+    );
+    expect(quickEditRes.status).toBe(200);
+    const quickEdited = ((await quickEditRes.json()) as {
+      data: {
+        version: number;
+        seo: { metaDescription?: string };
+        draft: { itinerary: unknown[]; seo: { metaDescription?: string } };
+      };
+    }).data;
+    expect(quickEdited.seo.metaDescription).toBe("Live Spiti meta description");
+    expect(quickEdited.draft.seo.metaDescription).toBe("Quick edited meta description for Spiti");
+    expect(quickEdited.draft.itinerary).toHaveLength(2);
+
+    // Stale version on /publish must return 409 Conflict
+    const stalePublish = await app.request(
+      `/api/v1/admin/tours/${olderPkg.id}/publish`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ version: stagedVer }),
+      },
+      testEnv.bindings,
+    );
+    expect(stalePublish.status).toBe(409);
+
+    // Publishing with current version promotes both staged itinerary & quick-edited SEO
+    const freshPublish = await app.request(
+      `/api/v1/admin/tours/${olderPkg.id}/publish`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ version: quickEdited.version }),
+      },
+      testEnv.bindings,
+    );
+    expect(freshPublish.status).toBe(200);
+    const publishedTour = ((await freshPublish.json()) as {
+      data: { seo: { metaDescription?: string }; itinerary: unknown[]; hasUnpublishedChanges: boolean };
+    }).data;
+    expect(publishedTour.seo.metaDescription).toBe("Quick edited meta description for Spiti");
+    expect(publishedTour.itinerary).toHaveLength(2);
+    expect(publishedTour.hasUnpublishedChanges).toBe(false);
+  });
 });

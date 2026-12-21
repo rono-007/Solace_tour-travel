@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import { useAdminBreadcrumb } from "./admin-context";
 import MediaPickerModal from "./media-picker";
 import RevalidatePendingBanner from "./revalidate-banner";
 import styles from "./admin.module.css";
@@ -19,6 +20,8 @@ export default function AppearancePanel({ staff }) {
   const [notice, setNotice] = useState("");
   const [pendingRevalidate, setPendingRevalidate] = useState(null);
   const [pickerField, setPickerField] = useState(null); // "logo" | "logoText"
+
+  useAdminBreadcrumb("Header & Footer", tab === "copy" ? "Interface Copy" : "Brand & Navigation");
 
   async function loadAll() {
     setError("");

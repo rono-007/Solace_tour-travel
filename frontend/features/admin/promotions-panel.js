@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import { useAdminBreadcrumb } from "./admin-context";
 import MediaPickerModal from "./media-picker";
 import RevalidatePendingBanner from "./revalidate-banner";
 import styles from "./admin.module.css";
@@ -32,12 +33,14 @@ export default function PromotionsPanel({ staff }) {
   const [notice, setNotice] = useState("");
   const [pendingRevalidate, setPendingRevalidate] = useState(null);
 
+  useAdminBreadcrumb("Promotions", form.id ? form.headline || "Edit Promotion" : "New Promotion");
+
   async function loadAll() {
     setError("");
     try {
       const [promos, pkgs, cats] = await Promise.all([
         adminApi("/promotions?limit=50"),
-        adminApi("/tours?limit=100"),
+        adminApi("/tours?limit=50"),
         adminApi("/destinations/categories"),
       ]);
       const pList = Array.isArray(pkgs) ? pkgs : [];

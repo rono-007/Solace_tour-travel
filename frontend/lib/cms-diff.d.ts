@@ -3,10 +3,7 @@ export function extractCmsImages(
   seo?: Record<string, unknown>,
 ): Array<{ key: string; label: string; url: string; mediaId: string }>;
 
-export function computeCmsRevisionDiff(
-  live: Record<string, unknown>,
-  draft: Record<string, unknown>,
-): {
+export interface RevisionDiffResult {
   hasLive: boolean;
   titleChanged: boolean;
   slugChanged: boolean;
@@ -21,4 +18,18 @@ export function computeCmsRevisionDiff(
   hasSeoChanges: boolean;
   redirectPreview: { fromPath: string; toPath: string } | null;
   hasAnyChanges: boolean;
-};
+}
+
+export function computeCmsRevisionDiff(
+  live: Record<string, unknown>,
+  draft: Record<string, unknown>,
+): RevisionDiffResult;
+
+export function computeTourRevisionDiff(
+  live: Record<string, unknown>,
+  draft: Record<string, unknown>,
+  lookups?: {
+    destinations?: Array<{ id: string; name?: string; slug?: string }>;
+    categories?: Array<{ id: string; label?: string; slug?: string }>;
+  },
+): RevisionDiffResult;

@@ -483,8 +483,8 @@ export async function retryFailedOutboxJobService(
   const batchRes = await bindings.DB.batch([
     bindings.DB.prepare(
       `UPDATE email_outbox
-       SET state = 'pending', attempt_count = 0, next_attempt_at = ?,
-           processing_started_at = NULL, lease_until = NULL, lease_token = NULL,
+       SET state = 'pending', attempt_count = 0, delivery_generation = delivery_generation + 1,
+           next_attempt_at = ?, processing_started_at = NULL, lease_until = NULL, lease_token = NULL,
            last_error_code = NULL, updated_at = ?
        WHERE id = ? AND state = 'failed'
        RETURNING id, state`,

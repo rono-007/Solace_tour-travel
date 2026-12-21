@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { AppDatabase } from "../../database/client";
 import { staffSessions, users } from "../../database/schema";
 
@@ -31,7 +31,12 @@ export async function markLastLoginAndRevokePrior(
     .update(users)
     .set({
       lastLoginAt: now,
-      ...(revokeBefore !== undefined ? { tokenValidAfter: revokeBefore } : {}),
+      ...(revokeBefore !== undefined
+        ? {
+            tokenValidAfter: sql`MAX(token_valid_after, ${revokeBefore})`,
+            version: sql`version + 1`,
+          }
+        : {}),
       updatedAt: now,
     })
     .where(eq(users.id, userId));
@@ -46,7 +51,8 @@ export async function revokeUserSessionsBefore(
   await db
     .update(users)
     .set({
-      tokenValidAfter: cutoffTimestamp,
+      tokenValidAfter: sql`MAX(token_valid_after, ${cutoffTimestamp})`,
+      version: sql`version + 1`,
       updatedAt: now,
     })
     .where(eq(users.id, userId));

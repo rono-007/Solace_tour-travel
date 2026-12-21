@@ -1,0 +1,11 @@
+@font-face {
+  font-family: "SolaceBask";
+  src: url(/assets/baskervville.woff2) format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SolaceDM";
+  src: url(/assets/dm-sans.woff2) format("woff2");
+  font-display: swap;
+}

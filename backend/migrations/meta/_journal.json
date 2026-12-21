@@ -43,6 +43,13 @@
       "when": 1797765000000,
       "tag": "0005_cms_revision_slug_title_and_ref_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797770000000,
+      "tag": "0006_security_outbox_cleanup_and_token_monotonicity",
+      "breakpoints": true
     }
   ]
 }

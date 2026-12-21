@@ -5,6 +5,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lte,
   or,
@@ -28,13 +29,46 @@ function escapeSqlLikePattern(raw: string): string {
   return `%${raw.trim().replace(/[\\%_]/g, "\\$&")}%`;
 }
 
+function chunkIds(ids: string[], size = 80): string[][] {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) {
+    chunks.push(ids.slice(i, i + size));
+  }
+  return chunks;
+}
+
+function formatPublicSeoAllowlist(seoJson: string | null | undefined) {
+  const parsed = parseJsonSafe<Record<string, unknown>>(seoJson ?? "{}", {});
+  return {
+    ...(typeof parsed.seoTitle === "string" && parsed.seoTitle ? { seoTitle: parsed.seoTitle } : {}),
+    ...(typeof parsed.metaDescription === "string" && parsed.metaDescription
+      ? { metaDescription: parsed.metaDescription }
+      : {}),
+    ...(typeof parsed.canonicalUrl === "string" && parsed.canonicalUrl
+      ? { canonicalUrl: parsed.canonicalUrl }
+      : {}),
+    ...(typeof parsed.ogTitle === "string" && parsed.ogTitle ? { ogTitle: parsed.ogTitle } : {}),
+    ...(typeof parsed.ogDescription === "string" && parsed.ogDescription
+      ? { ogDescription: parsed.ogDescription }
+      : {}),
+    ...(typeof parsed.ogImageUrl === "string" && parsed.ogImageUrl
+      ? { ogImageUrl: parsed.ogImageUrl }
+      : {}),
+    noindex: Boolean(parsed.noindex),
+    nofollow: Boolean(parsed.nofollow),
+    includeInSitemap: parsed.includeInSitemap !== false,
+  };
+}
+
 export async function listPublishedCategories(db: AppDatabase) {
-  return db
+  const rows = await db
     .select({
       slug: tourCategories.slug,
       label: tourCategories.label,
       caption: tourCategories.caption,
       icon: tourCategories.icon,
+      seoJson: tourCategories.seoJson,
+      updatedAt: tourCategories.updatedAt,
     })
     .from(tourCategories)
     .where(
@@ -44,6 +78,15 @@ export async function listPublishedCategories(db: AppDatabase) {
       ),
     )
     .orderBy(asc(tourCategories.sortOrder), asc(tourCategories.slug));
+
+  return rows.map((row) => ({
+    slug: row.slug,
+    label: row.label,
+    caption: row.caption,
+    icon: row.icon,
+    seo: formatPublicSeoAllowlist(row.seoJson),
+    updatedAt: row.updatedAt,
+  }));
 }
 
 export async function findPublishedCategoryBySlug(
@@ -103,6 +146,8 @@ export async function listPublishedDestinationsByCategory(
       summary: string;
       description: string;
       coverImage: CoverImageDto | null;
+      seo: ReturnType<typeof formatPublicSeoAllowlist>;
+      updatedAt: number;
       packageIds: Set<string>;
     }
   >();
@@ -122,6 +167,8 @@ export async function listPublishedDestinationsByCategory(
       summary: row.dest.summary,
       description: row.dest.description,
       coverImage: formatCoverImage(row.cover, true),
+      seo: formatPublicSeoAllowlist(row.dest.seoJson),
+      updatedAt: row.dest.updatedAt,
       packageIds: new Set([row.packageId]),
     });
   }
@@ -186,7 +233,7 @@ export async function listPublishedPlansForDestination(
 
   const pkgIds = filtered.map((r) => r.pkg.id);
   const categoryMap = new Map<string, string[]>();
-  if (pkgIds.length > 0) {
+  for (const batch of chunkIds(pkgIds)) {
     const catRows = await db
       .select({
         packageId: packageCategories.packageId,
@@ -199,7 +246,7 @@ export async function listPublishedPlansForDestination(
       )
       .where(
         and(
-          inArray(packageCategories.packageId, pkgIds),
+          inArray(packageCategories.packageId, batch),
           eq(tourCategories.status, "published"),
           isNull(tourCategories.deletedAt),
         ),
@@ -234,6 +281,9 @@ export async function listPublishedPlansForDestination(
       canonicalPath: `/tours/${primaryType}/${destEntry.dest.slug}/${pkg.slug}`,
       coverImage:
         formatCoverImage(cover, true) ?? formatCoverImage(destEntry.cover, true),
+      seo: formatPublicSeoAllowlist(pkg.seoJson),
+      publishedAt: pkg.publishedAt,
+      updatedAt: pkg.updatedAt,
     };
   });
 
@@ -247,6 +297,8 @@ export async function listPublishedPlansForDestination(
       summary: destEntry.dest.summary,
       description: destEntry.dest.description,
       coverImage: formatCoverImage(destEntry.cover, true),
+      seo: formatPublicSeoAllowlist(destEntry.dest.seoJson),
+      updatedAt: destEntry.dest.updatedAt,
     },
     plans,
   };
@@ -447,13 +499,9 @@ export async function searchPublishedPackages(
   if (filters.type) {
     const cat = await findPublishedCategoryBySlug(db, filters.type);
     if (!cat) return { items: [], total: 0 };
-    const matched = await db
-      .select({ packageId: packageCategories.packageId })
-      .from(packageCategories)
-      .where(eq(packageCategories.categoryId, cat.id));
-    const pkgIdsFilter = matched.map((m) => m.packageId);
-    if (pkgIdsFilter.length === 0) return { items: [], total: 0 };
-    conditions.push(inArray(tourPackages.id, pkgIdsFilter));
+    conditions.push(
+      sql`EXISTS (SELECT 1 FROM package_categories pc WHERE pc.package_id = ${tourPackages.id} AND pc.category_id = ${cat.id})`,
+    );
   }
 
   const whereClause = and(...conditions);
@@ -592,6 +640,9 @@ export async function listAdminPackages(
   options: {
     status?: string;
     includeDeleted: boolean;
+    q?: string;
+    hasDraft?: boolean;
+    visibility?: "noindex" | "inheritedTitle";
     limit: number;
     offset: number;
   },
@@ -603,14 +654,77 @@ export async function listAdminPackages(
   if (options.status) {
     conditions.push(eq(tourPackages.status, options.status));
   }
+  if (options.hasDraft === true) {
+    conditions.push(
+      or(
+        isNotNull(tourPackages.draftJson),
+        eq(tourPackages.status, "draft"),
+      )!,
+    );
+  } else if (options.hasDraft === false) {
+    conditions.push(
+      and(
+        isNull(tourPackages.draftJson),
+        sql`${tourPackages.status} != 'draft'`,
+      )!,
+    );
+  }
+  if (options.q) {
+    const pattern = escapeSqlLikePattern(options.q);
+    conditions.push(
+      or(
+        sql`${tourPackages.title} LIKE ${pattern} ESCAPE '\\'`,
+        sql`${tourPackages.slug} LIKE ${pattern} ESCAPE '\\'`,
+        sql`${tourPackages.summary} LIKE ${pattern} ESCAPE '\\'`,
+        sql`${destinations.name} LIKE ${pattern} ESCAPE '\\'`,
+        sql`json_extract(${tourPackages.draftJson}, '$.title') LIKE ${pattern} ESCAPE '\\'`,
+        sql`json_extract(${tourPackages.draftJson}, '$.seo.seoTitle') LIKE ${pattern} ESCAPE '\\'`,
+        sql`json_extract(${tourPackages.seoJson}, '$.seoTitle') LIKE ${pattern} ESCAPE '\\'`,
+      )!,
+    );
+  }
+  if (options.visibility === "noindex") {
+    conditions.push(
+      sql`CASE WHEN ${tourPackages.draftJson} IS NOT NULL THEN json_extract(${tourPackages.draftJson}, '$.seo.noindex') ELSE json_extract(${tourPackages.seoJson}, '$.noindex') END = 1`,
+    );
+  } else if (options.visibility === "inheritedTitle") {
+    conditions.push(
+      sql`COALESCE(NULLIF(TRIM(CAST(CASE WHEN ${tourPackages.draftJson} IS NOT NULL THEN json_extract(${tourPackages.draftJson}, '$.seo.seoTitle') ELSE json_extract(${tourPackages.seoJson}, '$.seoTitle') END AS TEXT)), ''), '') = ''`,
+    );
+  }
 
-  const rows = await db
-    .select()
-    .from(tourPackages)
-    .where(conditions.length ? and(...conditions) : undefined)
-    .orderBy(desc(tourPackages.updatedAt))
-    .limit(options.limit)
-    .offset(options.offset);
+  const whereClause = conditions.length ? and(...conditions) : undefined;
+
+  const [countRows, joinedRows] = await Promise.all([
+    db
+      .select({ total: sql<number>`count(*)` })
+      .from(tourPackages)
+      .leftJoin(destinations, eq(tourPackages.destinationId, destinations.id))
+      .where(whereClause),
+    db
+      .select({
+        pkg: tourPackages,
+        cover: mediaAssets,
+      })
+      .from(tourPackages)
+      .leftJoin(destinations, eq(tourPackages.destinationId, destinations.id))
+      .leftJoin(mediaAssets, eq(tourPackages.coverImageId, mediaAssets.id))
+      .where(whereClause)
+      .orderBy(desc(tourPackages.updatedAt), asc(tourPackages.slug))
+      .limit(options.limit)
+      .offset(options.offset),
+  ]);
+
+  const total = Number(countRows[0]?.total ?? 0);
+  const rows = joinedRows.map((r) => r.pkg);
+  const coverMap = new Map(
+    joinedRows.map((r) => [
+      r.pkg.id,
+      r.cover && !r.cover.deletedAt
+        ? { url: r.cover.url, alt: r.cover.alt || "" }
+        : null,
+    ]),
+  );
 
   const ids = rows.map((r) => r.id);
   const links =
@@ -621,7 +735,7 @@ export async function listAdminPackages(
           .where(inArray(packageCategories.packageId, ids))
       : [];
 
-  return { rows, links };
+  return { rows, links, total, coverMap };
 }
 
 export async function findAdminPackageById(
@@ -632,8 +746,9 @@ export async function findAdminPackageById(
   const conditions: SQL[] = [eq(tourPackages.id, id)];
   if (!includeDeleted) conditions.push(isNull(tourPackages.deletedAt));
   const rows = await db
-    .select()
+    .select({ pkg: tourPackages, cover: mediaAssets })
     .from(tourPackages)
+    .leftJoin(mediaAssets, eq(tourPackages.coverImageId, mediaAssets.id))
     .where(and(...conditions))
     .limit(1);
   if (!rows[0]) return null;
@@ -643,7 +758,13 @@ export async function findAdminPackageById(
     .from(packageCategories)
     .where(eq(packageCategories.packageId, id));
 
-  return { pkg: rows[0], categoryIds: links.map((l) => l.categoryId) };
+  const cover = rows[0].cover;
+  const coverMedia =
+    cover && !cover.deletedAt
+      ? { url: cover.url, alt: cover.alt || "" }
+      : null;
+
+  return { pkg: rows[0].pkg, categoryIds: links.map((l) => l.categoryId), coverMedia };
 }
 
 export async function findPackageBySlugAnyStatus(db: AppDatabase, slug: string) {

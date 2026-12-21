@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import { useAdminBreadcrumb } from "./admin-context";
 import RevalidatePendingBanner from "./revalidate-banner";
 import styles from "./admin.module.css";
 
@@ -30,6 +31,8 @@ export default function SettingsPanel({ staff }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pendingRevalidate, setPendingRevalidate] = useState(null);
+
+  useAdminBreadcrumb("Settings", "Public Settings & Redirects");
 
   async function loadAll() {
     setError("");

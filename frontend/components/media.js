@@ -2,7 +2,7 @@
 import Image from "next/image";
 import { useState } from "react";
 
-export default function Media({ image, sizes }) {
+export default function Media({ image, sizes, priority = false }) {
   const [failed, setFailed] = useState(false);
   const prefix = process.env.NEXT_PUBLIC_MEDIA_ORIGIN;
   const approved =
@@ -16,6 +16,7 @@ export default function Media({ image, sizes }) {
       src={failed || !approved ? "/assets/alpine-lake.webp" : image.url}
       alt={failed || !image?.url ? "Mountain lake landscape" : image.alt || ""}
       fill
+      priority={priority}
       sizes={sizes}
       onError={() => setFailed(true)}
       style={{

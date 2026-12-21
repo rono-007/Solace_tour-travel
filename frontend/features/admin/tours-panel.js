@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
+import { useAdminBreadcrumb } from "./admin-context";
+import { buildPublicTourFallback } from "../../lib/seo-metadata";
+import CmsReviewModal from "./cms-review-modal";
 import MediaPickerModal from "./media-picker";
 import RevalidatePendingBanner from "./revalidate-banner";
 import SeoFieldsEditor, { EMPTY_SEO } from "./seo-fields";
@@ -92,11 +95,59 @@ function hydrateTourForm(pkg) {
   };
 }
 
-export default function ToursPanel({ staff }) {
+function TourPackageThumbnail({ imageId, title, canReadMedia }) {
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+    setLoaded(false);
+  }, [imageId]);
+
+  const showImg = Boolean(imageId && canReadMedia && !failed);
+
+  return (
+    <div className={styles.tourThumb} aria-hidden="true">
+      {(!showImg || !loaded) && (
+        <svg
+          className={styles.tourThumbFallback}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="#173d32"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M3 19L9.5 8.5L14 15L17 11L21 19H3Z" />
+          <circle cx="17.5" cy="6.5" r="1.5" />
+        </svg>
+      )}
+      {showImg && (
+        <img
+          src={`/api/admin/media/${encodeURIComponent(imageId)}/raw`}
+          alt={title ? `${title} thumbnail` : "Tour thumbnail"}
+          loading="lazy"
+          style={loaded ? undefined : { position: "absolute", width: 1, height: 1, opacity: 0 }}
+          onLoad={(e) => {
+            if (e.currentTarget.naturalWidth > 0) {
+              setLoaded(true);
+            } else {
+              setFailed(true);
+            }
+          }}
+          onError={() => setFailed(true)}
+        />
+      )}
+    </div>
+  );
+}
+
+export default function ToursPanel({ staff, initialTourId = "", siteUrl = "https://solacetour.in" }) {
   const perms = new Set(staff?.permissions || []);
   const canWrite = perms.has("tours:write");
   const canPublish = perms.has("tours:publish");
   const canRestore = perms.has("tours:restore");
+  const canReadMedia = perms.has("media:read");
 
   const [packages, setPackages] = useState([]);
   const [destinations, setDestinations] = useState([]);
@@ -113,14 +164,18 @@ export default function ToursPanel({ staff }) {
   const [notice, setNotice] = useState("");
   const [pendingRevalidate, setPendingRevalidate] = useState(null);
   const [pickerTarget, setPickerTarget] = useState(null); // "cover" | "gallery" | "seoOg"
+  const [liveDetail, setLiveDetail] = useState(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+
+  useAdminBreadcrumb("Tours", form.id ? form.title || "Edit Tour" : "New Tour Package");
 
   async function loadAll(keepId = selectedId) {
     setLoading(true);
     setError("");
     try {
       const [pkgs, dests, cats] = await Promise.all([
-        adminApi(`/tours?limit=100&includeDeleted=${includeDeleted}`),
-        adminApi("/destinations?limit=100"),
+        adminApi(`/tours?limit=50&includeDeleted=${includeDeleted}`),
+        adminApi("/destinations?limit=50"),
         adminApi("/destinations/categories"),
       ]);
       const pkgList = Array.isArray(pkgs) ? pkgs : [];
@@ -132,16 +187,20 @@ export default function ToursPanel({ staff }) {
 
       if (keepId) {
         const detail = await adminApi(`/tours/${keepId}`);
+        setSelectedId(keepId);
+        setLiveDetail(detail);
         setForm(hydrateTourForm(detail));
         const revs = await adminApi(`/tours/${keepId}/revisions`).catch(() => []);
         setRevisions(Array.isArray(revs) ? revs : []);
       } else if (pkgList[0]) {
         const detail = await adminApi(`/tours/${pkgList[0].id}`);
         setSelectedId(pkgList[0].id);
+        setLiveDetail(detail);
         setForm(hydrateTourForm(detail));
         const revs = await adminApi(`/tours/${pkgList[0].id}/revisions`).catch(() => []);
         setRevisions(Array.isArray(revs) ? revs : []);
       } else {
+        setLiveDetail(null);
         setForm(makeBlankTour(destList, catList));
       }
       setDirty(false);
@@ -153,8 +212,8 @@ export default function ToursPanel({ staff }) {
   }
 
   useEffect(() => {
-    loadAll(null);
-  }, [includeDeleted]);
+    loadAll(initialTourId || null);
+  }, [includeDeleted, initialTourId]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -179,6 +238,7 @@ export default function ToursPanel({ staff }) {
         adminApi(`/tours/${id}/revisions`).catch(() => []),
       ]);
       setSelectedId(id);
+      setLiveDetail(detail);
       setForm(hydrateTourForm(detail));
       setRevisions(Array.isArray(revs) ? revs : []);
       setDirty(false);
@@ -192,6 +252,7 @@ export default function ToursPanel({ staff }) {
   function startNewTour() {
     if (dirty && !window.confirm("Discard unsaved changes?")) return;
     setSelectedId(null);
+    setLiveDetail(null);
     setForm(makeBlankTour(destinations, categories));
     setRevisions([]);
     setDirty(false);
@@ -303,7 +364,7 @@ export default function ToursPanel({ staff }) {
       } else {
         // Save staged changes first then promote via /publish
         const payload = buildPayload(form.status === "published");
-        await adminApi(`/tours/${targetId}`, {
+        const patched = await adminApi(`/tours/${targetId}`, {
           method: "PATCH",
           body: {
             version: form.version,
@@ -312,8 +373,12 @@ export default function ToursPanel({ staff }) {
             revisionSummary: "Prepared for publish",
           },
         });
-        await adminApi(`/tours/${targetId}/publish`, { method: "POST" });
+        await adminApi(`/tours/${targetId}/publish`, {
+          method: "POST",
+          body: { version: patched.version },
+        });
       }
+      setReviewOpen(false);
       const revalOpts = { scope: "catalogue" };
       const reval = await triggerFrontendRevalidate(revalOpts);
       await loadAll(targetId);
@@ -468,43 +533,68 @@ export default function ToursPanel({ staff }) {
           <h3>Packages ({packages.length})</h3>
           {loading ? (
             <p>Loading...</p>
+          ) : packages.length === 0 ? (
+            <div className={styles.emptyState}>No tour packages found.</div>
           ) : (
             <div className={styles.listStack}>
-              {packages.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => selectTour(p.id)}
-                  className={
-                    selectedId === p.id
-                      ? `${styles.listItem} ${styles.listItemActive}`
-                      : styles.listItem
-                  }
-                >
-                  <div className={styles.btnRow} style={{ justifyContent: "space-between" }}>
-                    <strong>{p.title}</strong>
-                    <span
-                      className={
-                        p.status === "published" ? styles.badgeLive : styles.badgeDraft
-                      }
-                    >
-                      {p.status}
-                    </span>
-                  </div>
-                  <small>
-                    /{p.slug} · {p.days}D/{p.nights}N
-                    {p.hasUnpublishedChanges ? " · Staged draft" : ""}
-                  </small>
-                </button>
-              ))}
+              {packages.map((p) => {
+                const dest = destinations.find((d) => d.id === p.destinationId);
+                const thumbId =
+                  p.draft?.coverImageId || p.coverImageId || dest?.coverImageId || null;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => selectTour(p.id)}
+                    className={
+                      selectedId === p.id
+                        ? `${styles.listItem} ${styles.listItemActive}`
+                        : styles.listItem
+                    }
+                  >
+                    <div className={styles.tourRowItem}>
+                      <TourPackageThumbnail
+                        imageId={thumbId}
+                        title={p.title}
+                        canReadMedia={canReadMedia}
+                      />
+                      <div style={{ minWidth: 0, display: "grid", gap: 4 }}>
+                        <div className={styles.btnRow} style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+                          <strong style={{ fontSize: 13.5, lineHeight: 1.3 }}>{p.title}</strong>
+                          <span
+                            className={
+                              p.status === "published" ? styles.badgeLive : styles.badgeDraft
+                            }
+                          >
+                            {p.status}
+                          </span>
+                        </div>
+                        <small style={{ color: "var(--muted)", fontSize: 11.5 }}>
+                          {dest?.name || "Unassigned destination"} · {p.days}D/{p.nights}N ·{" "}
+                          {p.format === "shared" ? "Shared" : "Private"}
+                          {p.hasUnpublishedChanges ? " · Staged draft" : ""}
+                        </small>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11.5, color: "var(--pine)" }}>
+                          <span>/{p.slug}</span>
+                          <span style={{ fontWeight: 600 }}>
+                            {selectedId === p.id ? "Editing" : "Edit →"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
 
-        <div className={styles.card}>
+        <div className={styles.editorCard}>
           <div className={styles.panelHeader} style={{ marginBottom: 12 }}>
             <div>
-              <h2 style={{ margin: 0 }}>{form.id ? form.title || "Edit Tour" : "New Tour Package"}</h2>
+              <h2 style={{ margin: 0, fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 24, color: "var(--pine)" }}>
+                {form.id ? form.title || "Edit Tour" : "New Tour Package"}
+              </h2>
               <small>
                 {form.id
                   ? `Status: ${form.status} · Version ${form.version}${form.hasUnpublishedChanges ? " · Has staged unpublished draft" : ""}`
@@ -550,9 +640,9 @@ export default function ToursPanel({ staff }) {
                       type="button"
                       className={styles.btnPrimary}
                       disabled={busy}
-                      onClick={saveAndPublish}
+                      onClick={() => setReviewOpen(true)}
                     >
-                      Publish Live
+                      Review &amp; publish
                     </button>
                   )}
                   {canPublish && form.id && form.status === "published" && (
@@ -1110,6 +1200,13 @@ export default function ToursPanel({ staff }) {
           {activeTab === "seo" && (
             <SeoFieldsEditor
               value={form.seo}
+              entityLabel="Tour"
+              siteUrl={siteUrl}
+              recordStatus={form.status}
+              fallback={buildPublicTourFallback(form, {
+                destinations,
+                categories,
+              })}
               onChange={(seo) => updateForm({ seo })}
               onPickOgImage={() => setPickerTarget("seoOg")}
             />
@@ -1177,6 +1274,35 @@ export default function ToursPanel({ staff }) {
             });
           }
         }}
+      />
+
+      <CmsReviewModal
+        open={reviewOpen}
+        onClose={() => setReviewOpen(false)}
+        onConfirmPublish={saveAndPublish}
+        kind="tours"
+        canPublish={canPublish}
+        busy={busy}
+        actionLabel={form.status === "published" ? "Publish Tour Revision" : "Publish Tour Live"}
+        live={
+          liveDetail
+            ? {
+                ...liveDetail,
+                publicPath: buildPublicTourFallback(liveDetail, {
+                  destinations,
+                  categories,
+                }).path,
+              }
+            : { status: "draft" }
+        }
+        draft={{
+          ...form,
+          publicPath: buildPublicTourFallback(form, {
+            destinations,
+            categories,
+          }).path,
+        }}
+        lookups={{ destinations, categories }}
       />
     </div>
   );

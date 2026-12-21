@@ -4,7 +4,7 @@ import { authenticateStaff, requirePermission } from "../../middleware/auth";
 import { bodyLimitMiddleware } from "../../middleware/body-limit";
 import { rateLimitMiddleware } from "../../middleware/rate-limit";
 import type { AppEnv } from "../../types/env";
-import { NotFoundError } from "../../utils/errors";
+import { BadRequestError, NotFoundError } from "../../utils/errors";
 import { buildPaginationMeta } from "../../utils/pagination";
 import { ok } from "../../utils/response";
 import { slugSchema, uuidSchema } from "../../validators/common";
@@ -150,9 +150,12 @@ export function createAdminToursRoutes() {
     const query = adminTourListSchema.parse(c.req.query());
     const db = createDb(c.env.DB);
     const offset = (query.page - 1) * query.limit;
-    const { rows, links } = await listAdminPackages(db, {
+    const { rows, links, total, coverMap } = await listAdminPackages(db, {
       status: query.status,
       includeDeleted: query.includeDeleted,
+      q: query.q,
+      hasDraft: query.hasDraft,
+      visibility: query.visibility,
       limit: query.limit,
       offset,
     });
@@ -161,6 +164,7 @@ export function createAdminToursRoutes() {
       formatAdminPackage(
         pkg,
         links.filter((l) => l.packageId === pkg.id).map((l) => l.categoryId),
+        coverMap.get(pkg.id) ?? null,
       ),
     );
 
@@ -168,7 +172,7 @@ export function createAdminToursRoutes() {
       c,
       data,
       200,
-      { page: query.page, limit: query.limit },
+      buildPaginationMeta(total, query.page, query.limit),
       "no-store",
     );
   });
@@ -181,7 +185,7 @@ export function createAdminToursRoutes() {
 
     return ok(
       c,
-      formatAdminPackage(found.pkg, found.categoryIds),
+      formatAdminPackage(found.pkg, found.categoryIds, found.coverMedia),
       200,
       undefined,
       "no-store",
@@ -243,10 +247,26 @@ export function createAdminToursRoutes() {
     }),
     async (c) => {
       const id = uuidSchema.parse(c.req.param("id"));
+      const rawBody = await c.req.text();
+      let expectedVersion: number | undefined;
+      if (rawBody.trim()) {
+        let jsonBody: unknown;
+        try {
+          jsonBody = JSON.parse(rawBody);
+        } catch {
+          throw new BadRequestError("Malformed JSON payload.");
+        }
+        const parsed = z
+          .object({ version: z.number().int().min(1).optional() })
+          .strict()
+          .parse(jsonBody);
+        expectedVersion = parsed.version;
+      }
       const updated = await publishTourPackageService(
         c,
         id,
         c.get("staff")?.id ?? null,
+        expectedVersion,
       );
       return ok(c, updated, 200, undefined, "no-store");
     },

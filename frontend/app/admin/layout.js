@@ -1,3 +1,5 @@
+import "./admin-fonts.css";
+
 export const metadata = {
   title: "Solace Studio | Admin",
   robots: {

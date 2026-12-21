@@ -27,6 +27,12 @@ export const publicSearchSchema = paginationQuerySchema.extend({
 
 export const adminTourListSchema = paginationQuerySchema.extend({
   status: publishStatusSchema.optional(),
+  q: z.string().trim().max(120).optional(),
+  hasDraft: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "true")),
+  visibility: z.enum(["noindex", "inheritedTitle"]).optional(),
   includeDeleted: z
     .enum(["true", "false"])
     .optional()

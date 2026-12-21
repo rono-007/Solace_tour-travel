@@ -21,7 +21,7 @@ export default function MediaPickerModal({
     setLoading(true);
     setError("");
     try {
-      const data = await adminApi("/media?limit=60");
+      const data = await adminApi("/media?limit=50");
       setItems(Array.isArray(data) ? data : []);
     } catch (e) {
       setError(e.message || "Failed to load media library.");

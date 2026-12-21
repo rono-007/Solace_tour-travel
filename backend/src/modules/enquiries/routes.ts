@@ -156,20 +156,28 @@ export function createAdminEnquiriesRoutes() {
 
   router.get("/export", requirePermission("enquiries:export"), async (c) => {
     const query = adminEnquiryListQuerySchema.parse(c.req.query());
+    const staff = c.get("staff")!;
     const db = createDb(c.env.DB);
     const offset = (query.page - 1) * query.limit;
+    const assignedOnlyUserId = staff.permissions.includes("enquiries:read_all")
+      ? undefined
+      : staff.id;
+
     const rows = await listEnquiriesScoped(db, {
       status: query.status,
       service: query.service,
+      assignedOnlyUserId,
       limit: query.limit,
       offset,
     });
+
+    const scope = assignedOnlyUserId ? "assigned" : "all";
 
     await recordAudit(c, db, {
       action: "enquiry.export",
       resourceType: "enquiry",
       resourceId: "batch",
-      changes: { count: rows.length, page: query.page, status: query.status },
+      changes: { count: rows.length, page: query.page, status: query.status, scope },
     });
 
     return ok(
@@ -178,7 +186,7 @@ export function createAdminEnquiriesRoutes() {
         formatEnquirySummaryDto(enquiry, outboxState, outboxError),
       ),
       200,
-      { page: query.page, limit: query.limit },
+      { page: query.page, limit: query.limit, scope },
       "no-store",
     );
   });

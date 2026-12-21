@@ -119,16 +119,13 @@ export async function updateStaffUserService(
   const passwordHash = input.password ? await hashPassword(input.password) : undefined;
   const shouldRevokeSessions =
     nextIsActive === 0 || nextRoleId !== existing.roleId || Boolean(passwordHash);
-  const nextTokenValidAfter = shouldRevokeSessions
-    ? Math.max(existing.tokenValidAfter, now + 1)
-    : existing.tokenValidAfter;
 
   const updated = await atomicUpdateUser(c.env.DB, {
     id: targetId,
     name: input.name ?? existing.name,
     roleId: nextRoleId,
     isActive: nextIsActive,
-    tokenValidAfter: nextTokenValidAfter,
+    tokenValidAfter: shouldRevokeSessions ? now + 1 : undefined,
     passwordHash,
     passwordUpdatedAt: passwordHash ? now : undefined,
     expectedVersion: input.version,
