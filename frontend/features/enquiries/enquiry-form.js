@@ -114,7 +114,23 @@ export default function EnquiryForm({
       );
       return;
     }
-    const payload = { ...fields, service, ...context };
+    const name = String(fields.name || "").trim();
+    if (!name) {
+      setStatus("Please enter your name.");
+      return;
+    }
+    const whatsapp = String(fields.contactWhatsapp || "").trim();
+    const whatsappDigits = whatsapp.replace(/\D/g, "");
+    if (whatsappDigits.length < 7 || whatsappDigits.length > 15) {
+      setStatus("Please enter a valid WhatsApp number with country code.");
+      return;
+    }
+    const email = String(fields.contactEmail || "").trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setStatus("Please enter a valid email address.");
+      return;
+    }
+    const payload = { ...fields, contactWhatsapp: whatsapp, contactEmail: email, service, ...context };
     if (service === "tour") {
       payload.flightNeeded = flightNeeded;
     }
@@ -234,18 +250,43 @@ export default function EnquiryForm({
           "Share your preferences. Solace will confirm pricing and availability."}
       </p>
       <form className="enquiry-form" onSubmit={submit}>
+        <label>
+          Your name
+          <input
+            name="name"
+            required
+            maxLength={120}
+            autoComplete="name"
+            placeholder="Your full name"
+          />
+        </label>
+        <div className="field-row">
+          <label>
+            WhatsApp number
+            <input
+              name="contactWhatsapp"
+              type="tel"
+              required
+              minLength={7}
+              maxLength={32}
+              autoComplete="tel"
+              placeholder="+91 98765 43210"
+            />
+          </label>
+          <label>
+            Email address
+            <input
+              name="contactEmail"
+              type="email"
+              required
+              maxLength={254}
+              autoComplete="email"
+              placeholder="you@example.com"
+            />
+          </label>
+        </div>
         {service === "tour" && (
           <>
-            <label>
-              Your name
-              <input
-                name="name"
-                required
-                maxLength={120}
-                autoComplete="name"
-                placeholder="Your full name"
-              />
-            </label>
             {!context.plan && (
               <label>
                 Destination
@@ -509,18 +550,6 @@ export default function EnquiryForm({
             placeholder="Special requests, meal preferences, or pace..."
           />
         </label>
-        {activeEmailMode && (
-          <label>
-            Contact email
-            <input
-              name="contactEmail"
-              type="email"
-              required
-              maxLength={254}
-              autoComplete="email"
-            />
-          </label>
-        )}
         {turnstileSiteKey && (
           <div className="enquiry-turnstile" ref={turnstileRef} />
         )}

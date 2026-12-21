@@ -12,6 +12,25 @@ const optionalIsoDate = z.preprocess(
   isoDateSchema.optional(),
 );
 
+const requiredWhatsappSchema = z
+  .string()
+  .trim()
+  .min(7, "A valid WhatsApp number is required.")
+  .max(32, "WhatsApp number is too long.")
+  .refine(
+    (val) => {
+      const digits = val.replace(/\D/g, "");
+      return /^\+?[0-9\s()-]+$/.test(val) && digits.length >= 7 && digits.length <= 15;
+    },
+    { message: "Please enter a valid WhatsApp number." },
+  );
+
+const requiredEmailSchema = z
+  .string()
+  .trim()
+  .max(254)
+  .email("A valid contact email address is required.");
+
 export const tourEnquiryBaseSchema = z
   .object({
     service: z.literal("tour"),
@@ -33,7 +52,8 @@ export const tourEnquiryBaseSchema = z
     flightNeeded: z.boolean().optional(),
     flightOrigin: optionalShortString(120),
     notes: optionalShortString(1000),
-    contactEmail: optionalShortString(254),
+    contactWhatsapp: requiredWhatsappSchema,
+    contactEmail: requiredEmailSchema,
     turnstileToken: optionalShortString(2048),
   })
   .strict();
@@ -41,6 +61,7 @@ export const tourEnquiryBaseSchema = z
 export const flightEnquiryBaseSchema = z
   .object({
     service: z.literal("flight"),
+    name: optionalShortString(120),
     origin: z.string().trim().min(1).max(120),
     destination: z.string().trim().min(1).max(120),
     tripType: z.enum(["round-trip", "one-way"]),
@@ -51,7 +72,8 @@ export const flightEnquiryBaseSchema = z
       .enum(["Economy", "Premium economy", "Business", "First"])
       .optional(),
     notes: optionalShortString(1000),
-    contactEmail: optionalShortString(254),
+    contactWhatsapp: requiredWhatsappSchema,
+    contactEmail: requiredEmailSchema,
     turnstileToken: optionalShortString(2048),
   })
   .strict();
@@ -59,6 +81,7 @@ export const flightEnquiryBaseSchema = z
 export const hotelEnquiryBaseSchema = z
   .object({
     service: z.literal("hotel"),
+    name: optionalShortString(120),
     destination: z.string().trim().min(1).max(120),
     checkIn: isoDateSchema,
     checkOut: isoDateSchema,
@@ -66,7 +89,8 @@ export const hotelEnquiryBaseSchema = z
     rooms: z.number().int().min(1).max(50),
     preference: optionalShortString(160),
     notes: optionalShortString(1000),
-    contactEmail: optionalShortString(254),
+    contactWhatsapp: requiredWhatsappSchema,
+    contactEmail: requiredEmailSchema,
     turnstileToken: optionalShortString(2048),
   })
   .strict();

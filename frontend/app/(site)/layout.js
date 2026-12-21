@@ -2,7 +2,9 @@ import "./globals.css";
 import { draftMode } from "next/headers";
 import SiteHeader from "../../components/site-header";
 import SiteFooter from "../../components/site-footer";
-import { getTypes } from "../../features/tours/catalogue.server";
+import OfferDealBar from "../../features/promotions/offer-deal-bar";
+import OfferToast from "../../features/promotions/offer-toast";
+import { getOffer, getTypes } from "../../features/tours/catalogue.server";
 import { getPublicConfig } from "../../lib/config.server";
 import { getPublicSiteCms } from "../../features/cms/cms.server";
 
@@ -15,16 +17,19 @@ export default async function SiteLayout({ children }) {
   let types = [];
   let number = "";
   let siteCms = null;
+  let offer = null;
 
   try {
-    const [loadedTypes, config, cmsBundle] = await Promise.all([
+    const [loadedTypes, config, cmsBundle, activeOffer] = await Promise.all([
       getTypes(),
       getPublicConfig(),
       getPublicSiteCms(),
+      getOffer(),
     ]);
     types = loadedTypes;
     number = config.whatsappNumber || "";
     siteCms = cmsBundle;
+    offer = activeOffer;
   } catch {
     /* Graceful layout fallback if optional metadata fetch fails cleanly */
   }
@@ -45,6 +50,7 @@ export default async function SiteLayout({ children }) {
         </div>
       )}
       <SiteHeader types={types} number={number} appearance={appearance} />
+      <OfferDealBar offer={offer} />
       <div id="content" tabIndex={-1}>
         {children}
       </div>
@@ -54,6 +60,7 @@ export default async function SiteLayout({ children }) {
         year={new Date().getUTCFullYear()}
         appearance={appearance}
       />
+      <OfferToast offer={offer} />
     </>
   );
 }

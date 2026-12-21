@@ -27,6 +27,8 @@ export const promotionWriteSchema = z
 export const promotionUpdateSchema = z
   .object({
     version: z.number().int().min(1),
+    packageId: uuidSchema.optional(),
+    categoryId: uuidSchema.optional(),
     headline: z.string().trim().min(2).max(160).optional(),
     message: z.string().trim().min(2).max(400).optional(),
     priority: z.number().int().min(0).max(1000).optional(),

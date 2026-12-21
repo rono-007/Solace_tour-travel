@@ -4,9 +4,7 @@ import TravelSite from "../../features/home/travel-site";
 import {
   getHomeDestinations,
   getTypes,
-  getOffer,
 } from "../../features/tours/catalogue.server";
-import OfferToast from "../../features/promotions/offer-toast";
 import { getPublicConfig } from "../../lib/config.server";
 import {
   buildCmsMetadata,
@@ -35,11 +33,10 @@ export async function generateMetadata() {
 
 export default async function HomePage() {
   preload("/assets/alpine-lake.webp", { as: "image" });
-  const [places, types, offer, publicConfig, cmsPage, siteCms] =
+  const [places, types, publicConfig, cmsPage, siteCms] =
     await Promise.all([
       getHomeDestinations(),
       getTypes(),
-      getOffer(),
       getPublicConfig(),
       getPublicCmsPage("home").catch(() => null),
       getPublicSiteCms().catch(() => null),
@@ -62,7 +59,6 @@ export default async function HomePage() {
         cmsPage={cmsPage}
         copy={siteCms?.copy?.content || null}
       />
-      <OfferToast offer={offer} />
     </>
   );
 }

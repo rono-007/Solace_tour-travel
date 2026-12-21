@@ -120,7 +120,10 @@ export default function MediaPickerModal({
             {items.map((item) => (
               <div key={item.id} className={styles.mediaCard}>
                 <div className={styles.mediaThumb}>
-                  <img src={`/api/admin/media/${item.id}/raw`} alt={item.alt || "Asset"} />
+                  <img
+                    src={item.url?.startsWith("/assets/") ? item.url : `/api/admin/media/${item.id}/raw`}
+                    alt={item.alt || "Asset"}
+                  />
                 </div>
                 <div className={styles.mediaMeta}>
                   <strong>{item.alt || "Untitled"}</strong>

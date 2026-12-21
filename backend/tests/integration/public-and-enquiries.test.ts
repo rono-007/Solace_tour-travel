@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app";
 import { processEmailOutboxBatch } from "../../src/jobs/process-outbox";
 import { clearRateLimitBucketsForTests } from "../../src/middleware/rate-limit";
-import { createTestBindings } from "../helpers/d1-sqlite";
+import { createTestBindings, issueStaffToken } from "../helpers/d1-sqlite";
 
 const SEEDED_INTERNAL_IDS = [
   "33333333-3333-4333-8333-333333333301",
@@ -180,6 +180,119 @@ describe("public API and enquiries pipeline", () => {
     );
   });
 
+  it("validates package-category links and supports admin create, update, public fetch, and delete", async () => {
+    const app = createApp();
+    const { bindings } = createTestBindings();
+    const adminToken = await issueStaffToken("admin");
+    const now = Math.floor(Date.now() / 1000);
+
+    // Bali package (..601) is NOT linked to Domestic category (..301)
+    const invalidRes = await app.fetch(
+      new Request("http://localhost/api/v1/admin/promotions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          packageId: "66666666-6666-4666-8666-666666666601",
+          categoryId: "33333333-3333-4333-8333-333333333301",
+          headline: "Invalid Pair",
+          message: "Should reject unlinked category.",
+          placement: "homepage",
+          priority: 10,
+          enabled: true,
+          startsAt: now - 60,
+          endsAt: now + 3600,
+        }),
+      }),
+      bindings,
+    );
+    expect(invalidRes.status).toBe(422);
+
+    // Valid Bali + International link (..302)
+    const createRes = await app.fetch(
+      new Request("http://localhost/api/v1/admin/promotions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          packageId: "66666666-6666-4666-8666-666666666601",
+          categoryId: "33333333-3333-4333-8333-333333333302",
+          headline: "Bali Escape Deal",
+          message: "Save on boutique villa stays in Ubud.",
+          placement: "homepage",
+          priority: 25,
+          enabled: false,
+          startsAt: now - 60,
+          endsAt: now + 7200,
+        }),
+      }),
+      bindings,
+    );
+    expect(createRes.status).toBe(201);
+    const createdJson = (await createRes.json()) as {
+      data: { id: string; version: number; revision: number; enabled: boolean };
+    };
+    expect(createdJson.data.version).toBe(1);
+    expect(createdJson.data.enabled).toBe(false);
+
+    // Update & enable -> bumps version and revision
+    const patchRes = await app.fetch(
+      new Request(`http://localhost/api/v1/admin/promotions/${createdJson.data.id}`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          version: createdJson.data.version,
+          headline: "Bali Monsoon Offer",
+          enabled: true,
+        }),
+      }),
+      bindings,
+    );
+    expect(patchRes.status).toBe(200);
+    const patchedJson = (await patchRes.json()) as {
+      data: { version: number; revision: number; enabled: boolean };
+    };
+    expect(patchedJson.data.version).toBe(2);
+    expect(patchedJson.data.revision).toBe(2);
+    expect(patchedJson.data.enabled).toBe(true);
+
+    // Public endpoint now returns active offer
+    const publicRes = await app.fetch(
+      new Request("http://localhost/api/v1/special-packages?placement=homepage"),
+      bindings,
+    );
+    expect(publicRes.status).toBe(200);
+    const publicJson = (await publicRes.json()) as {
+      data: { id: string; headline: string; revision: number; planPath: string } | null;
+    };
+    expect(publicJson.data?.headline).toBe("Bali Monsoon Offer");
+    expect(publicJson.data?.revision).toBe(2);
+
+    // Soft-delete -> public endpoint returns null again
+    const delRes = await app.fetch(
+      new Request(`http://localhost/api/v1/admin/promotions/${createdJson.data.id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${adminToken}` },
+      }),
+      bindings,
+    );
+    expect(delRes.status).toBe(200);
+
+    const afterDelRes = await app.fetch(
+      new Request("http://localhost/api/v1/special-packages?placement=homepage"),
+      bindings,
+    );
+    const afterDelJson = (await afterDelRes.json()) as { data: unknown };
+    expect(afterDelJson.data).toBeNull();
+  });
+
   it("generates validated WhatsApp drafts without persisting personal information", async () => {
     const app = createApp();
     const { bindings, sqlite } = createTestBindings();
@@ -202,6 +315,8 @@ describe("public API and enquiries pipeline", () => {
           flightNeeded: true,
           flightOrigin: "Mumbai",
           notes: "Prefer Ubud villa",
+          contactWhatsapp: "+91 98765 43210",
+          contactEmail: "rohan@example.com",
         }),
       }),
       bindings,
@@ -214,6 +329,8 @@ describe("public API and enquiries pipeline", () => {
     };
     expect(waJson.data.businessNumber).toBe("919876543210");
     expect(waJson.data.message).toContain("Bali Discovery (5 days)");
+    expect(waJson.data.message).toContain("WhatsApp: +91 98765 43210");
+    expect(waJson.data.message).toContain("Email: rohan@example.com");
     expect(waJson.data.url).toContain("https://wa.me/919876543210?text=");
 
     // Confirm zero database persistence for WhatsApp drafts
@@ -234,6 +351,7 @@ describe("public API and enquiries pipeline", () => {
       guests: 2,
       rooms: 1,
       preference: "Mountain view room",
+      contactWhatsapp: "+91 98765 43210",
       contactEmail: "guest@example.com",
     };
 

@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { createDb } from "../../database/client";
 import type { AppEnv } from "../../types/env";
-import { ConflictError, NotFoundError } from "../../utils/errors";
+import { ConflictError, NotFoundError, ValidationError } from "../../utils/errors";
 import { recordAudit } from "../audit/service";
 import { mapAdminPromotion, mapPublicPromotion } from "./mapper";
 import {
@@ -46,7 +46,7 @@ export async function createPromotionService(
     input.categoryId,
   );
   if (!hasLink) {
-    throw new NotFoundError(
+    throw new ValidationError(
       "The selected package is not linked to the specified category.",
     );
   }
@@ -84,10 +84,28 @@ export async function updatePromotionService(
     throw new ConflictError("Promotion was modified concurrently.");
   }
 
+  const nextPackageId = input.packageId ?? existing.packageId;
+  const nextCategoryId = input.categoryId ?? existing.categoryId;
+  if (
+    nextPackageId !== existing.packageId ||
+    nextCategoryId !== existing.categoryId
+  ) {
+    const hasLink = await packageCategoryLinkExists(
+      db,
+      nextPackageId,
+      nextCategoryId,
+    );
+    if (!hasLink) {
+      throw new ValidationError(
+        "The selected package is not linked to the specified category.",
+      );
+    }
+  }
+
   const startsAt = input.startsAt ?? existing.startsAt;
   const endsAt = input.endsAt ?? existing.endsAt;
   if (endsAt <= startsAt) {
-    throw new ConflictError("endsAt must be after startsAt.");
+    throw new ValidationError("End date must be after start date.");
   }
 
   if (input.bannerImageId) {
@@ -100,10 +118,14 @@ export async function updatePromotionService(
   const bumpRevision =
     (input.headline !== undefined && input.headline !== existing.headline) ||
     (input.message !== undefined && input.message !== existing.message) ||
+    nextPackageId !== existing.packageId ||
+    nextCategoryId !== existing.categoryId ||
     (input.enabled === true && existing.enabled === 0);
 
   const now = Math.floor(Date.now() / 1000);
   const updated = await updatePromotionWithVersion(db, id, input.version, {
+    packageId: nextPackageId,
+    categoryId: nextCategoryId,
     headline: input.headline ?? existing.headline,
     message: input.message ?? existing.message,
     priority: input.priority ?? existing.priority,

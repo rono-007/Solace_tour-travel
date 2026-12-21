@@ -35,7 +35,14 @@ export async function findActivePublicPromotion(
     .innerJoin(tourPackages, eq(specialPackages.packageId, tourPackages.id))
     .innerJoin(destinations, eq(tourPackages.destinationId, destinations.id))
     .innerJoin(tourCategories, eq(specialPackages.categoryId, tourCategories.id))
-    .leftJoin(mediaAssets, eq(specialPackages.bannerImageId, mediaAssets.id))
+    .leftJoin(
+      mediaAssets,
+      and(
+        eq(specialPackages.bannerImageId, mediaAssets.id),
+        eq(mediaAssets.status, "published"),
+        isNull(mediaAssets.deletedAt),
+      ),
+    )
     .where(
       and(
         eq(specialPackages.placement, placement),
@@ -146,6 +153,8 @@ export async function updatePromotionWithVersion(
   id: string,
   expectedVersion: number,
   values: {
+    packageId: string;
+    categoryId: string;
     headline: string;
     message: string;
     priority: number;
@@ -160,6 +169,8 @@ export async function updatePromotionWithVersion(
   const updated = await db
     .update(specialPackages)
     .set({
+      packageId: values.packageId,
+      categoryId: values.categoryId,
       headline: values.headline,
       message: values.message,
       priority: values.priority,

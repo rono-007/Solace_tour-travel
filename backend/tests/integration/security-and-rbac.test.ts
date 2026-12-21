@@ -395,6 +395,7 @@ describe("security controls, RBAC, media lifecycle, and audit logs", () => {
       checkOut: "2027-07-03",
       guests: 2,
       rooms: 1,
+      contactWhatsapp: "+91 98765 43210",
       contactEmail: "test@example.com",
     });
 

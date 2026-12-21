@@ -106,8 +106,28 @@ describe("enquiryInputSchema & emailEnquiryInputSchema", () => {
       hotelCategory: "4 Star",
       flightNeeded: true,
       flightOrigin: "Delhi",
+      contactWhatsapp: "+91 98765 43210",
+      contactEmail: "aditi@example.com",
     });
     expect(res.success).toBe(true);
+  });
+
+  it("rejects enquiries missing mandatory contactWhatsapp or contactEmail", () => {
+    const missingWhatsapp = enquiryInputSchema.safeParse({
+      service: "tour",
+      destinationRequest: "Bhutan Valley",
+      travellers: 2,
+      contactEmail: "aditi@example.com",
+    });
+    expect(missingWhatsapp.success).toBe(false);
+
+    const missingEmail = enquiryInputSchema.safeParse({
+      service: "tour",
+      destinationRequest: "Bhutan Valley",
+      travellers: 2,
+      contactWhatsapp: "+91 98765 43210",
+    });
+    expect(missingEmail.success).toBe(false);
   });
 
   it("rejects check-out on or before check-in", () => {

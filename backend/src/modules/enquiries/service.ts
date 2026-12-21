@@ -72,9 +72,9 @@ export function formatEnquiryLines(
   resolvedPlan?: { title: string; days: number } | null,
 ): string[] {
   const lines = ["Hello Solace!"];
+  if (input.name) lines.push(`Name: ${input.name}`);
 
   if (input.service === "tour") {
-    if (input.name) lines.push(`Name: ${input.name}`);
     const subject = resolvedPlan
       ? `${resolvedPlan.title} (${resolvedPlan.days} days)`
       : input.destinationRequest || "a custom tour";
@@ -118,6 +118,8 @@ export function formatEnquiryLines(
     if (input.preference) lines.push(`Preference: ${input.preference}`);
   }
 
+  lines.push(`WhatsApp: ${input.contactWhatsapp}`);
+  lines.push(`Email: ${input.contactEmail}`);
   if (input.notes) lines.push(`Notes: ${input.notes}`);
   lines.push("Could you share options and availability?");
   return lines;
@@ -258,8 +260,7 @@ export async function submitEmailEnquiryService(
   const now = Math.floor(Date.now() / 1000);
   const retentionExpiresAt = now + RETENTION_SECONDS;
   const contactEmail = input.contactEmail!.trim().toLowerCase();
-  const contactName =
-    input.service === "tour" && input.name ? input.name : "";
+  const contactName = input.name || "";
 
   const subject =
     input.service === "tour"
