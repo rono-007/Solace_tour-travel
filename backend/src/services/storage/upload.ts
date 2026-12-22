@@ -1,6 +1,7 @@
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getMediaKeyPrefix } from "../../config/env";
 import type { AppBindings } from "../../types/env";
+import { ServiceUnavailableError } from "../../utils/errors";
 import { createS3Client } from "./client";
 import type {
   MediaFolder,
@@ -36,16 +37,34 @@ export async function uploadImageObject(
   );
 
   const { client, config } = createS3Client(bindings);
-  const result = await client.send(
-    new PutObjectCommand({
-      Bucket: config.bucket,
-      Key: objectKey,
-      Body: validated.bytes,
-      ContentType: validated.mimeType,
-      CacheControl: "public, max-age=31536000, immutable",
-    }),
-    { abortSignal: AbortSignal.timeout(STORAGE_OPERATION_TIMEOUT_MS) },
-  );
+  let result;
+  try {
+    result = await client.send(
+      new PutObjectCommand({
+        Bucket: config.bucket,
+        Key: objectKey,
+        Body: validated.bytes,
+        ContentType: validated.mimeType,
+        CacheControl: "public, max-age=31536000, immutable",
+      }),
+      { abortSignal: AbortSignal.timeout(STORAGE_OPERATION_TIMEOUT_MS) },
+    );
+  } catch (err) {
+    const s3Err = err as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } };
+    const code = s3Err?.Code || s3Err?.name || "UploadError";
+    const status = s3Err?.$metadata?.httpStatusCode;
+    console.error(
+      JSON.stringify({
+        level: "error",
+        event: "s3_put_failed",
+        code,
+        status: status ?? null,
+      }),
+    );
+    throw new ServiceUnavailableError(
+      `Object storage upload failed (${code}${status ? ` ${status}` : ""}).`,
+    );
+  }
 
   return {
     objectKey,

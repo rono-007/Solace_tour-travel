@@ -1,5 +1,6 @@
 import { GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import type { AppBindings } from "../../types/env";
+import { ServiceUnavailableError } from "../../utils/errors";
 import { createS3Client } from "./client";
 import type { RetrievedObject } from "./types";
 
@@ -65,6 +66,37 @@ export async function objectExists(
     return true;
   } catch (error) {
     if (isNotFoundError(error)) return false;
-    throw error;
+    const s3Err = error as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } };
+    if (s3Err?.$metadata?.httpStatusCode === 403) {
+      // Some S3-compatible tokens permit PutObject + GetObject while returning 403 on HeadObject.
+      // Verify readability directly with a 1-byte ranged GetObject.
+      try {
+        const rangeRes = await client.send(
+          new GetObjectCommand({
+            Bucket: config.bucket,
+            Key: objectKey,
+            Range: "bytes=0-0",
+          }),
+          { abortSignal: AbortSignal.timeout(STORAGE_OPERATION_TIMEOUT_MS) },
+        );
+        try {
+          await rangeRes.Body?.transformToByteArray?.();
+        } catch {}
+        return true;
+      } catch (getErr) {
+        if (isNotFoundError(getErr)) return false;
+        const gErr = getErr as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } };
+        const gCode = gErr?.Code || gErr?.name || "GetError";
+        const gStatus = gErr?.$metadata?.httpStatusCode;
+        throw new ServiceUnavailableError(
+          `Object storage read verification failed (${gCode}${gStatus ? ` ${gStatus}` : ""}).`,
+        );
+      }
+    }
+    const code = s3Err?.Code || s3Err?.name || "HeadError";
+    const status = s3Err?.$metadata?.httpStatusCode;
+    throw new ServiceUnavailableError(
+      `Object storage verification failed (${code}${status ? ` ${status}` : ""}).`,
+    );
   }
 }
