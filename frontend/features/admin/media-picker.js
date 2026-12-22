@@ -37,7 +37,8 @@ export default function MediaPickerModal({
 
   async function handleQuickUpload(event) {
     event.preventDefault();
-    const fileInput = event.currentTarget.elements.file;
+    const form = event.currentTarget;
+    const fileInput = form?.elements?.file;
     const file = fileInput?.files?.[0];
     if (!file) return;
     setUploading(true);
@@ -52,7 +53,7 @@ export default function MediaPickerModal({
       fd.append("status", "published");
       const created = await adminApi("/media", { method: "POST", body: fd });
       setUploadAlt("");
-      event.currentTarget.reset();
+      form?.reset();
       await loadMedia();
       if (created?.id) {
         onSelect(created);

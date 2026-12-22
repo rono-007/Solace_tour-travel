@@ -38,7 +38,8 @@ export default function MediaPanel({ staff }) {
 
   async function handleUpload(event) {
     event.preventDefault();
-    const file = event.currentTarget.elements.file?.files?.[0];
+    const form = event.currentTarget;
+    const file = form?.elements?.file?.files?.[0];
     if (!file) return;
     setBusy(true);
     setError("");
@@ -53,7 +54,7 @@ export default function MediaPanel({ staff }) {
       fd.append("status", status);
       await adminApi("/media", { method: "POST", body: fd });
       setAlt("");
-      event.currentTarget.reset();
+      form?.reset();
       await loadMedia();
       setNotice(
         processed.converted
