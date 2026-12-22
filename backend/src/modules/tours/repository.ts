@@ -639,6 +639,7 @@ export async function listAdminPackages(
   db: AppDatabase,
   options: {
     status?: string;
+    destinationId?: string;
     includeDeleted: boolean;
     q?: string;
     hasDraft?: boolean;
@@ -653,6 +654,9 @@ export async function listAdminPackages(
   }
   if (options.status) {
     conditions.push(eq(tourPackages.status, options.status));
+  }
+  if (options.destinationId) {
+    conditions.push(eq(tourPackages.destinationId, options.destinationId));
   }
   if (options.hasDraft === true) {
     conditions.push(

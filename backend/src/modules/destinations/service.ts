@@ -118,8 +118,12 @@ export async function listDestinationsService(
 ) {
   const db = createDb(c.env.DB);
   const rows = await listAdminDestinations(db, options);
-  return rows.map(({ destination, coverUrl, coverAlt }) =>
-    mapDestinationRow(destination, { url: coverUrl, alt: coverAlt }),
+  return rows.map(({ destination, coverUrl, coverAlt, tourCount }) =>
+    mapDestinationRow(
+      destination,
+      { url: coverUrl, alt: coverAlt },
+      Number(tourCount ?? 0),
+    ),
   );
 }
 

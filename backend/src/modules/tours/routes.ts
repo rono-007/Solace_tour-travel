@@ -198,6 +198,7 @@ export function createAdminToursRoutes() {
     const offset = (query.page - 1) * query.limit;
     const { rows, links, total, coverMap } = await listAdminPackages(db, {
       status: query.status,
+      destinationId: query.destinationId,
       includeDeleted: query.includeDeleted,
       q: query.q,
       hasDraft: query.hasDraft,

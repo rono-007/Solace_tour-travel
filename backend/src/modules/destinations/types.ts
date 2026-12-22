@@ -33,4 +33,5 @@ export interface AdminDestinationDto {
   updatedAt: number;
   deletedAt: number | null;
   coverImage?: { url: string; alt: string } | null;
+  tourCount?: number;
 }

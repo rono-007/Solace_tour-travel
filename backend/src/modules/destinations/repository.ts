@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { AppDatabase } from "../../database/client";
 import {
   destinations,
@@ -110,6 +110,7 @@ export async function listAdminDestinations(
       destination: destinations,
       coverUrl: mediaAssets.url,
       coverAlt: mediaAssets.alt,
+      tourCount: sql<number>`(SELECT COUNT(*) FROM tour_packages WHERE tour_packages.destination_id = ${destinations.id} AND tour_packages.deleted_at IS NULL)`,
     })
     .from(destinations)
     .leftJoin(mediaAssets, eq(destinations.coverImageId, mediaAssets.id))

@@ -23,8 +23,12 @@ const NAV_GROUPS = [
     label: "Content",
     items: [
       { href: "/admin/pages", label: "Pages", perm: "cms:read" },
-      { href: "/admin/tours", label: "Tours", perm: "tours:read" },
-      { href: "/admin/destinations", label: "Destinations", perm: "destinations:read" },
+      {
+        href: "/admin/catalogue",
+        label: "Tour catalogue",
+        perms: ["tours:read", "destinations:read"],
+        matchPrefixes: ["/admin/catalogue", "/admin/tours", "/admin/destinations"],
+      },
       { href: "/admin/media", label: "Media", perm: "media:read" },
       { href: "/admin/promotions", label: "Promotions", perm: "promotions:read" },
     ],
@@ -53,12 +57,21 @@ const ALL_NAV_ITEMS = [
   ...NAV_GROUPS.flatMap((group) => group.items),
 ];
 
+function isNavItemActive(item, pathname) {
+  if (item.exact) return pathname === item.href;
+  const prefixes =
+    Array.isArray(item.matchPrefixes) && item.matchPrefixes.length > 0
+      ? item.matchPrefixes
+      : [item.href];
+  return prefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
 function TopBreadcrumb({ pathname }) {
   const { section, item } = useCurrentBreadcrumb();
   const routeItem = ALL_NAV_ITEMS.find((entry) =>
-    entry.exact
-      ? pathname === entry.href
-      : pathname === entry.href || pathname.startsWith(`${entry.href}/`),
+    isNavItemActive(entry, pathname),
   );
 
   const primary = section || routeItem?.label || "Overview";
@@ -170,19 +183,19 @@ function AdminShellInner({ staff, children }) {
             </div>
 
             {NAV_GROUPS.map((group) => {
-              const items = group.items.filter(
-                (item) => !item.perm || perms.has(item.perm),
-              );
+              const items = group.items.filter((item) => {
+                if (Array.isArray(item.perms)) {
+                  return item.perms.some((perm) => perms.has(perm));
+                }
+                return !item.perm || perms.has(item.perm);
+              });
               if (!items.length) return null;
               return (
                 <div key={group.label} className={styles.navGroup}>
                   <div className={styles.navGroupLabel}>{group.label}</div>
                   <div className={styles.navList}>
                     {items.map((item) => {
-                      const active = item.exact
-                        ? pathname === item.href
-                        : pathname === item.href ||
-                          pathname.startsWith(`${item.href}/`);
+                      const active = isNavItemActive(item, pathname);
                       return (
                         <Link
                           key={item.href}

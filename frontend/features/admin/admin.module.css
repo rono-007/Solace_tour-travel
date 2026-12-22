@@ -1499,3 +1499,421 @@
     max-width: 54vw;
   }
 }
+
+/* Tour Catalogue Destination-First Workspace */
+.catWorkspace {
+  width: 100%;
+  max-width: 980px;
+  display: grid;
+  gap: 18px;
+}
+
+.catBackBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--pine);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  justify-self: start;
+}
+
+.catBackBtn:hover {
+  text-decoration: underline;
+}
+
+.catSearchRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.catSearchBox {
+  flex: 1 1 280px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  transition: border-color 0.15s ease;
+}
+
+.catSearchBox:focus-within {
+  border-color: var(--pine);
+}
+
+.catSearchInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  padding: 9px 0;
+}
+
+.catSearchInput:focus-visible {
+  outline: none;
+}
+
+.catSearchClear {
+  border: 0;
+  background: var(--ivory);
+  color: var(--muted);
+  border-radius: 999px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.catSearchClear:hover {
+  color: var(--pine);
+  background: var(--pine-soft);
+}
+
+.catListSectionTitle {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.catDividerList {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.catListRow {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line-subtle);
+  background: transparent;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+  transition: background-color 0.14s ease;
+}
+
+.catListRow:last-child {
+  border-bottom: 0;
+}
+
+.catListRow:hover {
+  background: var(--ivory);
+}
+
+.catListRowStatic {
+  cursor: default;
+}
+
+.catListRowStatic:hover {
+  background: transparent;
+}
+
+.catRowLead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.catRowBody {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.catRowTitleLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.catRowTitle {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 18px;
+  line-height: 1.25;
+  color: var(--pine);
+}
+
+.catRowMeta {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.catRowEnd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.catTourCount {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pine);
+  white-space: nowrap;
+}
+
+.catRowChevron {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.catDestBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.catDestIdentity {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.catDestTitleWrap {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.catDestTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.catDestTitleRow h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.15;
+  color: var(--pine);
+}
+
+.catEmptyCard {
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  padding: 36px 24px;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.catEmptyCard h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 22px;
+  color: var(--pine);
+}
+
+.catGroupCard {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px 22px;
+  display: grid;
+  gap: 16px;
+}
+
+.catGroupHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.catGroupHeader h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 20px;
+  color: var(--pine);
+}
+
+.catGroupSub {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.catFieldHelp {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.catFieldError {
+  font-size: 12px;
+  font-weight: 500;
+  color: #8b1e24;
+}
+
+.catInputError {
+  border-color: #b83a3e;
+  background: #fff9f9;
+}
+
+.catPillRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.catStylePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--ivory);
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.catStylePillActive {
+  border-color: var(--pine);
+  background: var(--pine-soft);
+  color: var(--pine-deep);
+  font-weight: 600;
+}
+
+.catItineraryList {
+  display: grid;
+}
+
+.catItineraryRow {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line-subtle);
+  display: grid;
+  gap: 12px;
+}
+
+.catItineraryRow:first-child {
+  padding-top: 4px;
+}
+
+.catItineraryRow:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+
+.catItineraryHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.catDayLabel {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  color: var(--pine);
+}
+
+.catCoverRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 10px;
+  background: var(--ivory);
+}
+
+.catCoverPreview {
+  width: 112px;
+  height: 76px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--pine-soft);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.catCoverPreview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.catSlugPreview {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+@media (max-width: 680px) {
+  .catListRow {
+    padding: 12px 14px;
+    flex-wrap: wrap;
+  }
+
+  .catRowEnd {
+    width: 100%;
+    justify-content: space-between;
+    padding-left: 72px;
+  }
+
+  .catGroupCard {
+    padding: 16px;
+  }
+
+  .catDestTitleRow h1 {
+    font-size: 24px;
+  }
+
+  .stickyEditorBar {
+    padding: 10px 12px;
+  }
+}

@@ -162,9 +162,9 @@ export default function OverviewPanel({ staff }) {
           .map((t) => ({
             id: `tour-${t.id}`,
             kind: "Tour",
-            title: t.title,
+            title: t.draft?.title || t.title,
             stateLabel: t.hasUnpublishedChanges ? "Staged draft" : "Draft",
-            href: `/admin/tours?id=${encodeURIComponent(t.id)}`,
+            href: `/admin/catalogue?tour=${encodeURIComponent(t.id)}`,
             updatedAt: t.updatedAt,
           }))
       : [];
@@ -199,9 +199,9 @@ export default function OverviewPanel({ staff }) {
               Edit Pages
             </Link>
           )}
-          {canReadTours && (
-            <Link href="/admin/tours" className={styles.btnPrimary}>
-              Manage Tours
+          {(canReadTours || canReadDestinations) && (
+            <Link href="/admin/catalogue" className={styles.btnPrimary}>
+              Tour catalogue
             </Link>
           )}
           {canReadEnquiries && (

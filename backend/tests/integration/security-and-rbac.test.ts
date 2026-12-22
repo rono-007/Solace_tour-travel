@@ -429,4 +429,41 @@ describe("security controls, RBAC, media lifecycle, and audit logs", () => {
     );
     expect(blockedRes.status).toBe(429);
   });
+
+  it("returns tourCount per destination and filters admin tours by destinationId", async () => {
+    const app = createApp();
+    const { bindings } = createTestBindings();
+    const adminToken = await issueStaffToken("admin");
+
+    const destRes = await app.fetch(
+      new Request("http://localhost/api/v1/admin/destinations?limit=50", {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      }),
+      bindings,
+    );
+    expect(destRes.status).toBe(200);
+    const destJson = (await destRes.json()) as {
+      data: Array<{ id: string; slug: string; tourCount?: number }>;
+    };
+    const sikkim = destJson.data.find((d) => d.slug === "sikkim");
+    expect(sikkim).toBeTruthy();
+    expect(typeof sikkim?.tourCount).toBe("number");
+    expect(sikkim!.tourCount).toBeGreaterThanOrEqual(1);
+
+    const sikkimToursRes = await app.fetch(
+      new Request(
+        `http://localhost/api/v1/admin/tours?destinationId=${sikkim!.id}&limit=50`,
+        { headers: { Authorization: `Bearer ${adminToken}` } },
+      ),
+      bindings,
+    );
+    expect(sikkimToursRes.status).toBe(200);
+    const sikkimToursJson = (await sikkimToursRes.json()) as {
+      data: Array<{ id: string; destinationId: string }>;
+    };
+    expect(sikkimToursJson.data.length).toBe(sikkim!.tourCount);
+    expect(
+      sikkimToursJson.data.every((t) => t.destinationId === sikkim!.id),
+    ).toBe(true);
+  });
 });

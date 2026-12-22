@@ -15,6 +15,7 @@ export function mapCategoryRow(row: CategoryRow): AdminCategoryDto {
 export function mapDestinationRow(
   row: DestinationRow,
   coverImage?: { url: string | null; alt: string | null },
+  tourCount?: number,
 ): AdminDestinationDto {
   const base: AdminDestinationDto = {
     ...row,
@@ -24,6 +25,9 @@ export function mapDestinationRow(
     base.coverImage = coverImage.url
       ? { url: coverImage.url, alt: coverImage.alt || "" }
       : null;
+  }
+  if (tourCount !== undefined) {
+    base.tourCount = tourCount;
   }
   return base;
 }

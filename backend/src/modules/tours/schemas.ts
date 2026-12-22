@@ -4,6 +4,7 @@ import {
   publishStatusSchema,
   slugSchema,
   tourFormatSchema,
+  uuidSchema,
 } from "../../validators/common";
 import { z } from "../../validators/zod";
 
@@ -27,6 +28,7 @@ export const publicSearchSchema = paginationQuerySchema.extend({
 
 export const adminTourListSchema = paginationQuerySchema.extend({
   status: publishStatusSchema.optional(),
+  destinationId: uuidSchema.optional(),
   q: z.string().trim().max(120).optional(),
   hasDraft: z
     .enum(["true", "false"])

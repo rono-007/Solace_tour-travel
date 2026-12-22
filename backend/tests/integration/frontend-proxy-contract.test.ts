@@ -321,4 +321,54 @@ describe("Frontend integration, CMS seed validity & admin domain safety", () => 
     expect(tDiff.sectionChanges.some((c) => c.label.includes("Itinerary"))).toBe(true);
     expect(tDiff.seoChanges.some((c) => c.field === "metaDescription")).toBe(true);
   });
+
+  it("merges Tours and Destinations into destination-first Tour catalogue while preserving existing bookmarks", () => {
+    const frontendRoot = resolve(process.cwd(), "../frontend");
+    const shellSource = readFileSync(
+      resolve(frontendRoot, "features/admin/admin-shell.js"),
+      "utf8",
+    );
+    expect(shellSource).toContain('label: "Tour catalogue"');
+    expect(shellSource).toContain('href: "/admin/catalogue"');
+    expect(shellSource).toContain('perms: ["tours:read", "destinations:read"]');
+    expect(shellSource).toContain('matchPrefixes: ["/admin/catalogue", "/admin/tours", "/admin/destinations"]');
+    expect(shellSource).not.toContain('label: "Tours"');
+    expect(shellSource).not.toContain('label: "Destinations"');
+
+    const catalogueSource = readFileSync(
+      resolve(frontendRoot, "features/admin/tour-catalogue-panel.js"),
+      "utf8",
+    );
+    expect(catalogueSource).toContain("Add destination");
+    expect(catalogueSource).toContain("Edit destination");
+    expect(catalogueSource).toContain("Add tour to ");
+    expect(catalogueSource).toContain("Add the first tour");
+    expect(catalogueSource).toContain("Trip details");
+    expect(catalogueSource).toContain("Day-by-day itinerary");
+    expect(catalogueSource).toContain("Photos &amp; inclusions");
+    expect(catalogueSource).toContain("Tour name");
+    expect(catalogueSource).toContain("Number of nights");
+    expect(catalogueSource).toContain("Cover photo");
+    expect(catalogueSource).toContain("Save draft");
+    expect(catalogueSource).toContain("Review &amp; publish");
+    expect(catalogueSource).toContain("Unsaved changes");
+    expect(catalogueSource).toContain("canWriteDestinations");
+    expect(catalogueSource).toContain("canPublishTours");
+
+    const catalogueRoute = readFileSync(
+      resolve(frontendRoot, "app/admin/(dashboard)/catalogue/page.js"),
+      "utf8",
+    );
+    const legacyToursRoute = readFileSync(
+      resolve(frontendRoot, "app/admin/(dashboard)/tours/page.js"),
+      "utf8",
+    );
+    const legacyDestsRoute = readFileSync(
+      resolve(frontendRoot, "app/admin/(dashboard)/destinations/page.js"),
+      "utf8",
+    );
+    expect(catalogueRoute).toContain("TourCataloguePanel");
+    expect(legacyToursRoute).toContain("ToursPanel");
+    expect(legacyDestsRoute).toContain("DestinationsPanel");
+  });
 });
