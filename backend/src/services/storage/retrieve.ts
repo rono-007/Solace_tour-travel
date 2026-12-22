@@ -68,26 +68,25 @@ export async function objectExists(
     if (isNotFoundError(error)) return false;
     const s3Err = error as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } };
     if (s3Err?.$metadata?.httpStatusCode === 403) {
-      // Some S3-compatible tokens permit PutObject + GetObject while returning 403 on HeadObject.
-      // Verify readability directly with a 1-byte ranged GetObject.
+      // Use the same ordinary GET as public image delivery. Some endpoints
+      // handle metadata or ranged requests differently from full reads.
       try {
-        const rangeRes = await client.send(
-          new GetObjectCommand({
-            Bucket: config.bucket,
-            Key: objectKey,
-            Range: "bytes=0-0",
-          }),
+        const response = await client.send(
+          new GetObjectCommand({ Bucket: config.bucket, Key: objectKey }),
           { abortSignal: AbortSignal.timeout(STORAGE_OPERATION_TIMEOUT_MS) },
         );
-        try {
-          await rangeRes.Body?.transformToByteArray?.();
-        } catch {}
-        return true;
+        const bytes = await response.Body?.transformToByteArray();
+        return Boolean(bytes?.byteLength);
       } catch (getErr) {
         if (isNotFoundError(getErr)) return false;
         const gErr = getErr as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } };
         const gCode = gErr?.Code || gErr?.name || "GetError";
         const gStatus = gErr?.$metadata?.httpStatusCode;
+        if (gStatus === 403) {
+          throw new ServiceUnavailableError(
+            "Storage accepted the upload but denied GetObject. Check read access for the backend Worker credential on the configured Neon bucket and media prefix.",
+          );
+        }
         throw new ServiceUnavailableError(
           `Object storage read verification failed (${gCode}${gStatus ? ` ${gStatus}` : ""}).`,
         );

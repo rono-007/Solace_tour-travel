@@ -45,6 +45,22 @@ async function cleanupOrEnqueue(
   }
 }
 
+async function verifyUploadedObject(
+  c: Context<AppEnv>,
+  objectKey: string,
+  mediaId: string,
+  cleanupReason: string,
+) {
+  try {
+    if (!(await objectExists(c.env, objectKey))) {
+      throw new ServiceUnavailableError("Uploaded image could not be verified in object storage.");
+    }
+  } catch (error) {
+    await cleanupOrEnqueue(c, objectKey, mediaId, cleanupReason);
+    throw error;
+  }
+}
+
 function inferFolderAndKind(
   objectKey: string,
   overrideFolder?: MediaFolder,
@@ -88,13 +104,7 @@ export async function uploadMediaService(
     declaredMimeType: input.declaredMimeType,
   });
 
-  const confirmed = await objectExists(c.env, uploaded.objectKey);
-  if (!confirmed) {
-    await cleanupOrEnqueue(c, uploaded.objectKey, mediaId, "unverified_upload");
-    throw new ServiceUnavailableError(
-      "Uploaded image could not be verified in object storage.",
-    );
-  }
+  await verifyUploadedObject(c, uploaded.objectKey, mediaId, "unverified_upload");
 
   const db = createDb(c.env.DB);
   const now = Math.floor(Date.now() / 1000);
@@ -180,13 +190,7 @@ export async function replaceMediaService(
     });
 
     // Step 2: Confirm uploaded object persisted in Neon S3
-    const verified = await objectExists(c.env, uploaded.objectKey);
-    if (!verified) {
-      await cleanupOrEnqueue(c, uploaded.objectKey, id, "unverified_replace");
-      throw new ServiceUnavailableError(
-        "Replacement image could not be verified in object storage.",
-      );
-    }
+    await verifyUploadedObject(c, uploaded.objectKey, id, "unverified_replace");
 
     nextObjectKey = uploaded.objectKey;
     nextMime = uploaded.mimeType;
