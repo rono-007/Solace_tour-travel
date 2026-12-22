@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { trackAnalyticsEvent } from "../../lib/analytics.client";
+import { useSyncedCatalogue } from "../catalogue/catalogue-sync-provider";
 
 const shownThisLoad = new Set();
 const dismissedThisLoad = new Set();
@@ -53,7 +54,9 @@ function formatExpiryLabel(expiresAt) {
   }
 }
 
-export default function OfferToast({ offer }) {
+export default function OfferToast({ offer: initialOffer }) {
+  const synced = useSyncedCatalogue();
+  const offer = synced?.offer !== undefined ? synced.offer : initialOffer;
   const [visible, setVisible] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
 

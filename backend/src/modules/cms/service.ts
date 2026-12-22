@@ -11,6 +11,8 @@ import {
 } from "../../utils/errors";
 import { parseJsonSafe } from "../../utils/slug";
 import { recordAudit } from "../audit/service";
+import { bumpSyncVersions } from "../../services/cache/sync-state";
+import { purgePublicEdgeCaches } from "../../services/cache/edge-cache";
 import {
   CMS_SEED_DOCUMENTS,
   getDefaultCmsBundle,
@@ -635,6 +637,12 @@ export async function publishAdminCmsDocumentService(
     },
   });
 
+  await bumpSyncVersions(db, ["cms"], now);
+  await purgePublicEdgeCaches(c, [
+    `/api/v1/cms/pages/${encodeURIComponent(targetSlug)}`,
+    `/api/v1/cms/pages/${encodeURIComponent(doc.slug)}`,
+  ]);
+
   return getAdminCmsDocumentService(c, doc.id);
 }
 
@@ -665,6 +673,9 @@ export async function archiveAdminCmsDocumentService(
     resourceId: doc.id,
     changes: { key: doc.key },
   });
+
+  await bumpSyncVersions(db, ["cms"], now);
+  await purgePublicEdgeCaches(c, [`/api/v1/cms/pages/${encodeURIComponent(doc.slug)}`]);
 
   return getAdminCmsDocumentService(c, doc.id);
 }

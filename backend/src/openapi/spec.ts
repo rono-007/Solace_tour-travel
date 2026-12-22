@@ -87,6 +87,28 @@ export function buildOpenApiDocument(primaryServerUrl?: string) {
 
   registry.registerPath({
     method: "get",
+    path: "/api/v1/catalogue/bootstrap",
+    tags: ["Catalogue Sync"],
+    summary: "Aggregated published catalogue, destinations, active deal, and sync version snapshot",
+    responses: {
+      200: { description: "Full public catalogue snapshot" },
+      304: { description: "Not Modified when ETag matches" },
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/v1/catalogue/manifest",
+    tags: ["Catalogue Sync"],
+    summary: "Lightweight sync version manifest and delta check for browser caches",
+    responses: {
+      200: { description: "Sync state and missing/updated items since client version" },
+      304: { description: "Not Modified when ETag matches" },
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
     path: "/api/v1/cms/site",
     tags: ["CMS Public"],
     summary: "Get published global appearance, UI copy, templates, and page index",

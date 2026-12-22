@@ -9,6 +9,7 @@ import PhilosophyEmblem from "../../components/philosophy-emblem";
 import BookingLink from "../../components/booking-link";
 import SolaceCalendar from "../../components/solace-calendar";
 import SectionRenderer from "../cms/section-renderer";
+import { useSyncedCatalogue } from "../catalogue/catalogue-sync-provider";
 import { trackAnalyticsEvent } from "../../lib/analytics.client";
 import { useEffect, useRef, useState } from "react";
 
@@ -126,11 +127,18 @@ const faqs = [
 
 export default function TravelSite({
   agencyNumber,
-  places,
-  types,
+  places: initialPlaces,
+  types: initialTypes,
   cmsPage = null,
   copy = null,
 }) {
+  const synced = useSyncedCatalogue();
+  const places = Array.isArray(synced?.destinations)
+    ? synced.destinations
+    : initialPlaces;
+  const types = Array.isArray(synced?.categories)
+    ? synced.categories
+    : initialTypes;
   const cmsSections = Array.isArray(cmsPage?.content?.sections)
     ? cmsPage.content.sections
     : [];

@@ -50,6 +50,13 @@
       "when": 1797770000000,
       "tag": "0006_security_outbox_cleanup_and_token_monotonicity",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797950000000,
+      "tag": "0007_catalogue_sync_and_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -26,12 +26,25 @@ async function read(path) {
     throw error;
   }
 }
+export const getCatalogueBootstrap = cache(async () => {
+  if (await isLocalCatalogueRuntime()) return null;
+  try {
+    return await apiRequest("/catalogue/bootstrap", {
+      next: { revalidate: 300, tags: ["catalogue"] },
+    });
+  } catch {
+    return null;
+  }
+});
 function validSlug(value) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)) notFound();
 }
-export const getTypes = cache(async () =>
-  (await isLocalCatalogueRuntime()) ? tourTypes : read("/tour-types"),
-);
+export const getTypes = cache(async () => {
+  if (await isLocalCatalogueRuntime()) return tourTypes;
+  const bootstrap = await getCatalogueBootstrap();
+  if (Array.isArray(bootstrap?.categories)) return bootstrap.categories;
+  return read("/tour-types");
+});
 export async function getType(type) {
   validSlug(type);
   const record = (await getTypes()).find((item) => item.slug === type);
@@ -86,6 +99,12 @@ export const getPlan = cache(async (type, destination, slug) => {
   return plan;
 });
 export async function getHomeDestinations() {
+  if (!(await isLocalCatalogueRuntime())) {
+    const bootstrap = await getCatalogueBootstrap();
+    if (Array.isArray(bootstrap?.destinations)) {
+      return bootstrap.destinations;
+    }
+  }
   const types = await getTypes();
   const collections = await Promise.all(
     types.map((type) => getDestinations(type.slug)),
@@ -106,8 +125,12 @@ export async function getHomeDestinations() {
 export async function getOffer() {
   if (await isLocalCatalogueRuntime()) return null;
   try {
+    const bootstrap = await getCatalogueBootstrap();
+    if (bootstrap && "offer" in bootstrap) {
+      return bootstrap.offer ?? null;
+    }
     return await apiRequest("/special-packages?placement=homepage", {
-      cache: "no-store",
+      next: { revalidate: 60, tags: ["catalogue", "promotions"] },
     });
   } catch {
     return null;

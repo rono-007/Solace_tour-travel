@@ -180,6 +180,114 @@ describe("public API and enquiries pipeline", () => {
     );
   });
 
+  it("serves bootstrap snapshots, 304 manifest checks, and incremental deltas when tours or deals change", async () => {
+    const app = createApp();
+    const { bindings } = createTestBindings();
+    const adminToken = await issueStaffToken("admin");
+    const now = Math.floor(Date.now() / 1000);
+
+    // 1. Initial bootstrap
+    const bootRes = await app.fetch(
+      new Request("http://localhost/api/v1/catalogue/bootstrap"),
+      bindings,
+    );
+    expect(bootRes.status).toBe(200);
+    const bootEtag = bootRes.headers.get("ETag");
+    expect(bootEtag).toBeTruthy();
+
+    const bootText = await bootRes.text();
+    for (const internalId of SEEDED_INTERNAL_IDS) {
+      expect(bootText).not.toContain(internalId);
+    }
+
+    const bootJson = JSON.parse(bootText) as {
+      data: {
+        version: number;
+        versions: { tours: number; promotions: number };
+        offerKey: string;
+        categories: unknown[];
+        destinations: Array<{ slug: string; planCount: number; durations: number[] }>;
+        tours: Array<{ slug: string }>;
+        offer: unknown;
+      };
+    };
+    expect(bootJson.data.categories.length).toBeGreaterThanOrEqual(1);
+    expect(bootJson.data.destinations.length).toBeGreaterThanOrEqual(1);
+    expect(bootJson.data.tours.length).toBeGreaterThanOrEqual(1);
+    expect(bootJson.data.offer).toBeNull();
+
+    // 2. Unchanged manifest check -> upToDate + ETag 304
+    const upToDateRes = await app.fetch(
+      new Request(
+        `http://localhost/api/v1/catalogue/manifest?since=${bootJson.data.version}&toursSince=${bootJson.data.versions.tours}&offerKey=${bootJson.data.offerKey}`,
+      ),
+      bindings,
+    );
+    expect(upToDateRes.status).toBe(200);
+    const manifestEtag = upToDateRes.headers.get("ETag")!;
+    const upToDateJson = (await upToDateRes.json()) as {
+      data: { upToDate: boolean; offerChanged: boolean; toursChanged: boolean };
+    };
+    expect(upToDateJson.data.upToDate).toBe(true);
+    expect(upToDateJson.data.offerChanged).toBe(false);
+    expect(upToDateJson.data.toursChanged).toBe(false);
+
+    const notModRes = await app.fetch(
+      new Request(
+        `http://localhost/api/v1/catalogue/manifest?since=${bootJson.data.version}&toursSince=${bootJson.data.versions.tours}&offerKey=${bootJson.data.offerKey}`,
+        { headers: { "If-None-Match": manifestEtag } },
+      ),
+      bindings,
+    );
+    expect(notModRes.status).toBe(304);
+
+    // 3. Admin creates an enabled promotion -> promotions version bumps, only offerChanged is true
+    const promoRes = await app.fetch(
+      new Request("http://localhost/api/v1/admin/promotions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          packageId: "66666666-6666-4666-8666-666666666601",
+          categoryId: "33333333-3333-4333-8333-333333333302",
+          headline: "Sync Delta Offer",
+          message: "Instant browser delta promo.",
+          placement: "homepage",
+          priority: 50,
+          enabled: true,
+          startsAt: now - 60,
+          endsAt: now + 3600,
+        }),
+      }),
+      bindings,
+    );
+    expect(promoRes.status).toBe(201);
+
+    const deltaPromoRes = await app.fetch(
+      new Request(
+        `http://localhost/api/v1/catalogue/manifest?since=${bootJson.data.version}&toursSince=${bootJson.data.versions.tours}&offerKey=${bootJson.data.offerKey}`,
+      ),
+      bindings,
+    );
+    expect(deltaPromoRes.status).toBe(200);
+    const deltaPromoJson = (await deltaPromoRes.json()) as {
+      data: {
+        upToDate: boolean;
+        version: number;
+        offerChanged: boolean;
+        toursChanged: boolean;
+        offer: { headline: string } | null;
+      };
+    };
+    expect(deltaPromoJson.data.upToDate).toBe(false);
+    expect(deltaPromoJson.data.version).toBeGreaterThan(bootJson.data.version);
+    expect(deltaPromoJson.data.offerChanged).toBe(true);
+    expect(deltaPromoJson.data.offer?.headline).toBe("Sync Delta Offer");
+    expect(deltaPromoJson.data.toursChanged).toBe(false);
+  });
+
   it("validates package-category links and supports admin create, update, public fetch, and delete", async () => {
     const app = createApp();
     const { bindings } = createTestBindings();

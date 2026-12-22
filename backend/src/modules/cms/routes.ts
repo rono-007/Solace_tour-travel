@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { authenticateStaff, requirePermission } from "../../middleware/auth";
 import { bodyLimitMiddleware } from "../../middleware/body-limit";
 import { rateLimitMiddleware } from "../../middleware/rate-limit";
+import { withEdgeCache } from "../../services/cache/edge-cache";
 import type { AppEnv } from "../../types/env";
 import { NotFoundError, ValidationError } from "../../utils/errors";
 import { ok } from "../../utils/response";
@@ -42,16 +43,34 @@ export function createPublicCmsRoutes() {
   const router = new Hono<AppEnv>();
 
   router.get("/site", async (c) => {
-    const bundle = await getPublicSiteCmsService(c);
-    return ok(c, bundle, 200, undefined, "public, max-age=60");
+    return withEdgeCache(
+      c,
+      {
+        syncScope: "cms",
+        cacheControl: "public, max-age=60, s-maxage=600, stale-while-revalidate=3600",
+      },
+      async () => {
+        const bundle = await getPublicSiteCmsService(c);
+        return ok(c, bundle, 200, undefined, "public, max-age=60, s-maxage=600, stale-while-revalidate=3600");
+      },
+    );
   });
 
   router.get("/pages/:slug", async (c) => {
     const parsedSlug = slugSchema.safeParse(c.req.param("slug"));
     if (!parsedSlug.success) throw new NotFoundError("Page not found.");
-    const page = await getPublicCmsPageService(c, parsedSlug.data);
-    if (!page) throw new NotFoundError("Page not found.");
-    return ok(c, page, 200, undefined, "public, max-age=60");
+    return withEdgeCache(
+      c,
+      {
+        syncScope: "cms",
+        cacheControl: "public, max-age=60, s-maxage=600, stale-while-revalidate=3600",
+      },
+      async () => {
+        const page = await getPublicCmsPageService(c, parsedSlug.data);
+        if (!page) throw new NotFoundError("Page not found.");
+        return ok(c, page, 200, undefined, "public, max-age=60, s-maxage=600, stale-while-revalidate=3600");
+      },
+    );
   });
 
   router.get("/resolve", async (c) => {
@@ -59,16 +78,25 @@ export function createPublicCmsRoutes() {
     if (!path.startsWith("/") || path.startsWith("//") || path.length > 240) {
       throw new ValidationError("Invalid path query.");
     }
-    const resolved = await resolvePublicCmsPathService(c, path);
-    if (resolved.type === "not_found") {
-      throw new NotFoundError("Content not found.");
-    }
-    return ok(
+    return withEdgeCache(
       c,
-      resolved,
-      200,
-      undefined,
-      resolved.type === "redirect" ? "public, max-age=60" : "public, max-age=60",
+      {
+        syncScope: "cms",
+        cacheControl: "public, max-age=60, s-maxage=600, stale-while-revalidate=3600",
+      },
+      async () => {
+        const resolved = await resolvePublicCmsPathService(c, path);
+        if (resolved.type === "not_found") {
+          throw new NotFoundError("Content not found.");
+        }
+        return ok(
+          c,
+          resolved,
+          200,
+          undefined,
+          "public, max-age=60, s-maxage=600, stale-while-revalidate=3600",
+        );
+      },
     );
   });
 

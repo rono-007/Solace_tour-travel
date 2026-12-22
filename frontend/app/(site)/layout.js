@@ -2,6 +2,7 @@ import "./globals.css";
 import { draftMode } from "next/headers";
 import SiteHeader from "../../components/site-header";
 import SiteFooter from "../../components/site-footer";
+import CatalogueSyncProvider from "../../features/catalogue/catalogue-sync-provider";
 import OfferDealBar from "../../features/promotions/offer-deal-bar";
 import OfferToast from "../../features/promotions/offer-toast";
 import { getOffer, getTypes } from "../../features/tours/catalogue.server";
@@ -50,17 +51,19 @@ export default async function SiteLayout({ children }) {
         </div>
       )}
       <SiteHeader types={types} number={number} appearance={appearance} />
-      <OfferDealBar offer={offer} />
-      <div id="content" tabIndex={-1}>
-        {children}
-      </div>
-      <SiteFooter
-        types={types}
-        number={number}
-        year={new Date().getUTCFullYear()}
-        appearance={appearance}
-      />
-      <OfferToast offer={offer} />
+      <CatalogueSyncProvider initialOffer={offer}>
+        <OfferDealBar offer={offer} />
+        <div id="content" tabIndex={-1}>
+          {children}
+        </div>
+        <SiteFooter
+          types={types}
+          number={number}
+          year={new Date().getUTCFullYear()}
+          appearance={appearance}
+        />
+        <OfferToast offer={offer} />
+      </CatalogueSyncProvider>
     </>
   );
 }

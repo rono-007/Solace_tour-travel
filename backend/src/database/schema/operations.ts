@@ -71,3 +71,11 @@ export const siteSettings = sqliteTable("site_settings", {
     .notNull()
     .default(sql`(unixepoch())`),
 });
+
+export const catalogueSync = sqliteTable("catalogue_sync", {
+  scope: text("scope").primaryKey(),
+  version: integer("version").notNull().default(1),
+  updatedAt: integer("updated_at")
+    .notNull()
+    .default(sql`(unixepoch())`),
+});

@@ -3,6 +3,7 @@ import { createDb } from "../../database/client";
 import { authenticateStaff, requirePermission } from "../../middleware/auth";
 import { bodyLimitMiddleware } from "../../middleware/body-limit";
 import { rateLimitMiddleware } from "../../middleware/rate-limit";
+import { withEdgeCache } from "../../services/cache/edge-cache";
 import type { AppEnv } from "../../types/env";
 import { BadRequestError, NotFoundError } from "../../utils/errors";
 import { buildPaginationMeta } from "../../utils/pagination";
@@ -44,20 +45,38 @@ export function createPublicToursRoutes() {
   const router = new Hono<AppEnv>();
 
   router.get("/tour-types", async (c) => {
-    const db = createDb(c.env.DB);
-    const items = await listPublishedCategories(db);
-    return ok(c, items, 200, undefined, "public, max-age=60");
+    return withEdgeCache(
+      c,
+      {
+        syncScope: "global",
+        cacheControl: "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
+      },
+      async () => {
+        const db = createDb(c.env.DB);
+        const items = await listPublishedCategories(db);
+        return ok(c, items, 200, undefined, "public, max-age=60, s-maxage=300, stale-while-revalidate=3600");
+      },
+    );
   });
 
   router.get("/tour-types/:type/destinations", async (c) => {
     const typeSlug = slugSchema.safeParse(c.req.param("type"));
     if (!typeSlug.success) throw new NotFoundError("Tour category not found.");
 
-    const db = createDb(c.env.DB);
-    const items = await listPublishedDestinationsByCategory(db, typeSlug.data);
-    if (!items) throw new NotFoundError("Tour category not found.");
+    return withEdgeCache(
+      c,
+      {
+        syncScope: "global",
+        cacheControl: "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
+      },
+      async () => {
+        const db = createDb(c.env.DB);
+        const items = await listPublishedDestinationsByCategory(db, typeSlug.data);
+        if (!items) throw new NotFoundError("Tour category not found.");
 
-    return ok(c, items, 200, undefined, "public, max-age=60");
+        return ok(c, items, 200, undefined, "public, max-age=60, s-maxage=300, stale-while-revalidate=3600");
+      },
+    );
   });
 
   router.get(
@@ -70,21 +89,30 @@ export function createPublicToursRoutes() {
       }
 
       const { days } = durationQuerySchema.parse(c.req.query());
-      const db = createDb(c.env.DB);
-      const result = await listPublishedPlansForDestination(
-        db,
-        typeSlug.data,
-        destSlug.data,
-        days,
-      );
-      if (!result) throw new NotFoundError("Destination plans not found.");
-
-      return ok(
+      return withEdgeCache(
         c,
-        result.plans,
-        200,
-        { destination: result.destination },
-        "public, max-age=60",
+        {
+          syncScope: "global",
+          cacheControl: "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
+        },
+        async () => {
+          const db = createDb(c.env.DB);
+          const result = await listPublishedPlansForDestination(
+            db,
+            typeSlug.data,
+            destSlug.data,
+            days,
+          );
+          if (!result) throw new NotFoundError("Destination plans not found.");
+
+          return ok(
+            c,
+            result.plans,
+            200,
+            { destination: result.destination },
+            "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
+          );
+        },
       );
     },
   );
@@ -99,42 +127,60 @@ export function createPublicToursRoutes() {
         throw new NotFoundError("Tour itinerary not found.");
       }
 
-      const db = createDb(c.env.DB);
-      const record = await findPublishedPlanDetail(
-        db,
-        typeSlug.data,
-        destSlug.data,
-        planSlug.data,
-      );
-      if (!record) throw new NotFoundError("Tour itinerary not found.");
+      return withEdgeCache(
+        c,
+        {
+          syncScope: "global",
+          cacheControl: "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
+        },
+        async () => {
+          const db = createDb(c.env.DB);
+          const record = await findPublishedPlanDetail(
+            db,
+            typeSlug.data,
+            destSlug.data,
+            planSlug.data,
+          );
+          if (!record) throw new NotFoundError("Tour itinerary not found.");
 
-      return ok(c, record, 200, undefined, "public, max-age=60");
+          return ok(c, record, 200, undefined, "public, max-age=60, s-maxage=300, stale-while-revalidate=3600");
+        },
+      );
     },
   );
 
   router.get("/packages", async (c) => {
     const query = publicSearchSchema.parse(c.req.query());
-    const db = createDb(c.env.DB);
-    const offset = (query.page - 1) * query.limit;
-    const { items, total } = await searchPublishedPackages(db, {
-      q: query.q,
-      type: query.type,
-      destination: query.destination,
-      classification: query.classification,
-      format: query.format,
-      minDays: query.minDays,
-      maxDays: query.maxDays,
-      featured: query.featured,
-      limit: query.limit,
-      offset,
-    });
-
-    return ok(
+    return withEdgeCache(
       c,
-      items,
-      200,
-      buildPaginationMeta(total, query.page, query.limit),
-      "public, max-age=60",
+      {
+        syncScope: "global",
+        cacheControl: "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
+      },
+      async () => {
+        const db = createDb(c.env.DB);
+        const offset = (query.page - 1) * query.limit;
+        const { items, total } = await searchPublishedPackages(db, {
+          q: query.q,
+          type: query.type,
+          destination: query.destination,
+          classification: query.classification,
+          format: query.format,
+          minDays: query.minDays,
+          maxDays: query.maxDays,
+          featured: query.featured,
+          limit: query.limit,
+          offset,
+        });
+
+        return ok(
+          c,
+          items,
+          200,
+          buildPaginationMeta(total, query.page, query.limit),
+          "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
+        );
+      },
     );
   });
 

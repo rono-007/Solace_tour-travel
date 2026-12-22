@@ -3,6 +3,8 @@ import { createDb } from "../../database/client";
 import type { AppEnv } from "../../types/env";
 import { ConflictError, NotFoundError, ValidationError } from "../../utils/errors";
 import { recordAudit } from "../audit/service";
+import { bumpSyncVersions } from "../../services/cache/sync-state";
+import { purgePublicEdgeCaches } from "../../services/cache/edge-cache";
 import { mapAdminPromotion, mapPublicPromotion } from "./mapper";
 import {
   activeMediaExists,
@@ -68,6 +70,9 @@ export async function createPromotionService(
     resourceId: id,
     changes: { headline: input.headline, enabled: input.enabled },
   });
+
+  await bumpSyncVersions(db, ["promotions"], now);
+  await purgePublicEdgeCaches(c);
 
   return mapAdminPromotion(created);
 }
@@ -150,6 +155,9 @@ export async function updatePromotionService(
     changes: { enabled: updated.enabled === 1, revision: updated.revision },
   });
 
+  await bumpSyncVersions(db, ["promotions"], now);
+  await purgePublicEdgeCaches(c);
+
   return mapAdminPromotion(updated);
 }
 
@@ -170,6 +178,9 @@ export async function softDeletePromotionService(
     resourceType: "special_package",
     resourceId: id,
   });
+
+  await bumpSyncVersions(db, ["promotions"], now);
+  await purgePublicEdgeCaches(c);
 
   return { deleted: true };
 }
@@ -199,6 +210,9 @@ export async function restorePromotionService(
     resourceType: "special_package",
     resourceId: id,
   });
+
+  await bumpSyncVersions(db, ["promotions"], now);
+  await purgePublicEdgeCaches(c);
 
   return mapAdminPromotion(restored);
 }

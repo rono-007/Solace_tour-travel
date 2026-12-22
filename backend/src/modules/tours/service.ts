@@ -21,6 +21,8 @@ import {
 } from "../../validators/catalogue";
 import { cmsSeoSchema } from "../cms/schemas";
 import { recordAudit } from "../audit/service";
+import { bumpSyncVersions } from "../../services/cache/sync-state";
+import { purgePublicEdgeCaches } from "../../services/cache/edge-cache";
 import { formatAdminPackage, parseTravellerRules } from "./mapper";
 import {
   findAdminPackageById,
@@ -166,6 +168,11 @@ export async function createTourPackageService(
     resourceId: id,
     changes: { slug: input.slug, status: input.status },
   });
+
+  if (input.status === "published") {
+    await bumpSyncVersions(db, ["tours"], now);
+    await purgePublicEdgeCaches(c);
+  }
 
   return formatAdminPackage(created, uniqueCats);
 }
@@ -385,6 +392,11 @@ export async function updateTourPackageService(
     changes: { slug: validated.slug, status: validated.status },
   });
 
+  if (validated.status === "published" || existing.status === "published") {
+    await bumpSyncVersions(db, ["tours"], now);
+    await purgePublicEdgeCaches(c);
+  }
+
   return formatAdminPackage(updated, uniqueCats);
 }
 
@@ -478,6 +490,9 @@ export async function publishTourPackageService(
       resourceId: id,
     });
 
+    await bumpSyncVersions(db, ["tours"], now);
+    await purgePublicEdgeCaches(c);
+
     return formatAdminPackage(promoted, uniqueCats);
   }
 
@@ -543,6 +558,9 @@ export async function publishTourPackageService(
     resourceId: id,
   });
 
+  await bumpSyncVersions(db, ["tours"], now);
+  await purgePublicEdgeCaches(c);
+
   return formatAdminPackage(updated[0], categoryIds);
 }
 
@@ -583,6 +601,9 @@ export async function archiveTourPackageService(
     resourceId: id,
   });
 
+  await bumpSyncVersions(db, ["tours"], now);
+  await purgePublicEdgeCaches(c);
+
   return updated[0];
 }
 
@@ -619,6 +640,9 @@ export async function softDeleteTourPackageService(
     resourceType: "tour_package",
     resourceId: id,
   });
+
+  await bumpSyncVersions(db, ["tours"], now);
+  await purgePublicEdgeCaches(c);
 
   return { deleted: true, version: deleted[0].version };
 }
@@ -808,6 +832,11 @@ export async function restoreTourRevisionService(
     resourceId: id,
     changes: { revisionId, revisionNumber: rev.revisionNumber, stagedDraft: false },
   });
+
+  if (existing.status === "published") {
+    await bumpSyncVersions(db, ["tours"], now);
+    await purgePublicEdgeCaches(c);
+  }
 
   return formatAdminPackage(updated, uniqueCats);
 }

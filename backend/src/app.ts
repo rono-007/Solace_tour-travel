@@ -32,6 +32,7 @@ import {
   createAdminToursRoutes,
   createPublicToursRoutes,
 } from "./modules/tours/routes";
+import { createPublicCatalogueSyncRoutes } from "./modules/sync/routes";
 import { createUsersRoutes } from "./modules/users/routes";
 import { buildOpenApiDocument } from "./openapi/spec";
 import type { AppEnv } from "./types/env";
@@ -100,6 +101,7 @@ export function createApp() {
 
   // Public APIs
   v1.route("/", createPublicToursRoutes());
+  v1.route("/", createPublicCatalogueSyncRoutes());
   v1.route("/cms", createPublicCmsRoutes());
   v1.route("/special-packages", createPublicPromotionsRoutes());
   v1.route("/enquiries", createPublicEnquiriesRoutes());

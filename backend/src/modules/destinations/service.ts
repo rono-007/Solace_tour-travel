@@ -3,6 +3,8 @@ import { createDb } from "../../database/client";
 import type { AppEnv } from "../../types/env";
 import { ConflictError, NotFoundError } from "../../utils/errors";
 import { recordAudit } from "../audit/service";
+import { bumpSyncVersions } from "../../services/cache/sync-state";
+import { purgePublicEdgeCaches } from "../../services/cache/edge-cache";
 import { mapCategoryRow, mapDestinationRow } from "./mapper";
 import {
   activeMediaExists,
@@ -51,6 +53,9 @@ export async function createCategoryService(
     resourceId: id,
     changes: { slug: input.slug, label: input.label },
   });
+
+  await bumpSyncVersions(db, ["categories"], now);
+  await purgePublicEdgeCaches(c);
 
   return mapCategoryRow(created);
 }
@@ -101,6 +106,9 @@ export async function updateCategoryService(
     changes: { status: updated.status, slug: updated.slug },
   });
 
+  await bumpSyncVersions(db, ["categories"], now);
+  await purgePublicEdgeCaches(c, [`/api/v1/tour-types/${updated.slug}/destinations`]);
+
   return mapCategoryRow(updated);
 }
 
@@ -138,6 +146,11 @@ export async function createDestinationService(
     resourceId: id,
     changes: { slug: input.slug, status: input.status },
   });
+
+  if (input.status === "published") {
+    await bumpSyncVersions(db, ["destinations"], now);
+    await purgePublicEdgeCaches(c);
+  }
 
   return mapDestinationRow(created);
 }
@@ -201,6 +214,9 @@ export async function updateDestinationService(
     changes: { status: updated.status, slug: updated.slug },
   });
 
+  await bumpSyncVersions(db, ["destinations"], now);
+  await purgePublicEdgeCaches(c);
+
   return mapDestinationRow(updated);
 }
 
@@ -229,6 +245,9 @@ export async function softDeleteDestinationService(
     resourceType: "destination",
     resourceId: id,
   });
+
+  await bumpSyncVersions(db, ["destinations"], now);
+  await purgePublicEdgeCaches(c);
 
   return { deleted: true };
 }

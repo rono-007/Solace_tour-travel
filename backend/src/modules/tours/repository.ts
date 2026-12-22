@@ -350,10 +350,10 @@ export async function findPublishedPlanDetail(
   const [destCoverRows, catRows] = await Promise.all([
     dest.coverImageId
       ? db
-          .select()
-          .from(mediaAssets)
-          .where(eq(mediaAssets.id, dest.coverImageId))
-          .limit(1)
+        .select()
+        .from(mediaAssets)
+        .where(eq(mediaAssets.id, dest.coverImageId))
+        .limit(1)
       : Promise.resolve([]),
     db
       .select({ slug: tourCategories.slug })
@@ -377,15 +377,15 @@ export async function findPublishedPlanDetail(
   const galleryMediaRows =
     galleryIds.length > 0
       ? await db
-          .select()
-          .from(mediaAssets)
-          .where(
-            and(
-              inArray(mediaAssets.id, galleryIds),
-              eq(mediaAssets.status, "published"),
-              isNull(mediaAssets.deletedAt),
-            ),
-          )
+        .select()
+        .from(mediaAssets)
+        .where(
+          and(
+            inArray(mediaAssets.id, galleryIds),
+            eq(mediaAssets.status, "published"),
+            isNull(mediaAssets.deletedAt),
+          ),
+        )
       : [];
 
   const galleryMap = new Map(galleryMediaRows.map((m) => [m.id, m]));
@@ -730,9 +730,9 @@ export async function listAdminPackages(
   const links =
     ids.length > 0
       ? await db
-          .select()
-          .from(packageCategories)
-          .where(inArray(packageCategories.packageId, ids))
+        .select()
+        .from(packageCategories)
+        .where(inArray(packageCategories.packageId, ids))
       : [];
 
   return { rows, links, total, coverMap };

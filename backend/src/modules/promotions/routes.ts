@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { authenticateStaff, requirePermission } from "../../middleware/auth";
 import { bodyLimitMiddleware } from "../../middleware/body-limit";
 import { rateLimitMiddleware } from "../../middleware/rate-limit";
+import { withEdgeCache } from "../../services/cache/edge-cache";
 import type { AppEnv } from "../../types/env";
 import { ok } from "../../utils/response";
 import { uuidSchema } from "../../validators/common";
@@ -32,8 +33,26 @@ export function createPublicPromotionsRoutes() {
 
   router.get("/", async (c) => {
     const query = promotionQuerySchema.parse(c.req.query());
-    const result = await getPublicPromotionService(c, query.placement);
-    return ok(c, result, 200, undefined, "no-store");
+    return withEdgeCache(
+      c,
+      {
+        syncScope: "promotions",
+        cacheControl: "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
+      },
+      async () => {
+        const result = await getPublicPromotionService(c, query.placement);
+        const now = Math.floor(Date.now() / 1000);
+        const maxS = result
+          ? Math.max(10, Math.min(300, result.expiresAt - now))
+          : 300;
+        const cc = `public, max-age=${Math.min(60, maxS)}, s-maxage=${maxS}, stale-while-revalidate=600`;
+        const res = ok(c, result, 200, undefined, cc);
+        if (result) {
+          res.headers.set("ETag", `"promo-${result.id}-${result.revision}"`);
+        }
+        return res;
+      },
+    );
   });
 
   return router;
