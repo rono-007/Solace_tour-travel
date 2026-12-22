@@ -3,9 +3,16 @@
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
 import { useAdminBreadcrumb } from "./admin-context";
-import { convertImageToWebp, formatKb } from "./convert-to-webp";
+import { convertImageToWebp } from "./convert-to-webp";
 import RevalidatePendingBanner from "./revalidate-banner";
 import styles from "./admin.module.css";
+
+const OWNER_LABELS = {
+  destination: "Destination",
+  package: "Tour",
+  promotion: "Offer",
+  cms_document: "Page",
+};
 
 export default function MediaPanel({ staff }) {
   const canWrite = new Set(staff?.permissions || []).has("media:write");
@@ -20,7 +27,7 @@ export default function MediaPanel({ staff }) {
   const [notice, setNotice] = useState("");
   const [pendingRevalidate, setPendingRevalidate] = useState(null);
 
-  useAdminBreadcrumb("Media", "Asset Library");
+  useAdminBreadcrumb("Media", "Photos & Banners");
 
   async function loadMedia() {
     setError("");
@@ -28,7 +35,7 @@ export default function MediaPanel({ staff }) {
       const data = await adminApi("/media?limit=50");
       setItems(Array.isArray(data) ? data : []);
     } catch (e) {
-      setError(e.message || "Failed to load media library.");
+      setError(e.message || "Could not load photos.");
     }
   }
 
@@ -56,13 +63,9 @@ export default function MediaPanel({ staff }) {
       setAlt("");
       form?.reset();
       await loadMedia();
-      setNotice(
-        processed.converted
-          ? `Converted to WebP (${formatKb(processed.originalBytes)} → ${formatKb(processed.finalBytes)}) and uploaded to Neon Object Storage.`
-          : "Image uploaded to Neon Object Storage.",
-      );
+      setNotice("Photo uploaded.");
     } catch (e) {
-      setError(e.message || "Upload failed.");
+      setError(e.message || "Could not upload photo.");
     } finally {
       setBusy(false);
     }
@@ -84,13 +87,10 @@ export default function MediaPanel({ staff }) {
       if (refsById[item.id]) {
         await inspectReferences(item.id);
       }
-      const webpSuffix = processed.converted
-        ? ` (WebP: ${formatKb(processed.originalBytes)} → ${formatKb(processed.finalBytes)})`
-        : "";
       setNotice(
         reval.ok
-          ? `Image replaced under a new immutable object key${webpSuffix} and cache refreshed.`
-          : `Image replaced under a new immutable object key${webpSuffix} (cache refresh pending: ${reval.error}).`,
+          ? "Photo replaced."
+          : "Photo replaced. Website update is still finishing.",
       );
       if (reval.ok) {
         setPendingRevalidate(null);
@@ -98,17 +98,15 @@ export default function MediaPanel({ staff }) {
         setPendingRevalidate({
           options: { scope: "media" },
           error: reval.error,
-          label: "Replaced · refresh pending",
+          label: "Replaced · update pending",
         });
       }
     } catch (e) {
       if (e.status === 409) {
-        setError(
-          "Version conflict: another editor modified or replaced this image. Reloading latest asset versions...",
-        );
+        setError("Someone else updated this photo. Refreshing the list...");
         await loadMedia();
       } else {
-        setError(e.message || "Replacement failed.");
+        setError(e.message || "Could not replace photo.");
       }
     } finally {
       setBusy(false);
@@ -121,21 +119,21 @@ export default function MediaPanel({ staff }) {
       const refs = await adminApi(`/media/${id}/references`);
       setRefsById((prev) => ({ ...prev, [id]: refs }));
     } catch (e) {
-      setError(e.message || "Could not check references.");
+      setError(e.message || "Could not check where this photo is used.");
     }
   }
 
   async function handleDelete(id) {
-    if (!window.confirm("Delete this image from Neon Object Storage and D1?")) return;
+    if (!window.confirm("Delete this photo permanently?")) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await adminApi(`/media/${id}`, { method: "DELETE" });
       await loadMedia();
-      setNotice("Image deleted.");
+      setNotice("Photo deleted.");
     } catch (e) {
-      setError(e.message || "Delete blocked while referenced.");
+      setError(e.message || "This photo is still being used on the website.");
       if (e.status === 409) {
         await inspectReferences(id);
       }
@@ -148,9 +146,9 @@ export default function MediaPanel({ staff }) {
     <div className={styles.formGrid}>
       <div className={styles.panelHeader}>
         <div>
-          <h1>Media Library (Neon Object Storage)</h1>
+          <h1>Media Library</h1>
           <p className={styles.panelSub}>
-            Upload JPEG, PNG, WebP, or AVIF images, replace assets safely, and verify dependencies before deletion.
+            Upload, replace, and organize photos for your website.
           </p>
         </div>
       </div>
@@ -161,56 +159,56 @@ export default function MediaPanel({ staff }) {
         pending={pendingRevalidate}
         onResolved={() => {
           setPendingRevalidate(null);
-          setNotice("Image cache refreshed.");
+          setNotice("Website updated.");
         }}
       />
 
       {canWrite && (
         <form onSubmit={handleUpload} className={styles.card}>
-          <h2>Upload Image</h2>
+          <h2>Upload Photo</h2>
           <div className={styles.row3}>
             <label className={styles.fieldLabel}>
-              Image File
+              Choose photo
               <input name="file" type="file" accept="image/jpeg,image/png,image/webp,image/avif" required />
             </label>
             <label className={styles.fieldLabel}>
-              Folder
+              Section
               <select className={styles.select} value={folder} onChange={(e) => setFolder(e.target.value)}>
-                <option value="tours">tours</option>
-                <option value="destinations">destinations</option>
-                <option value="promotions">promotions</option>
+                <option value="tours">Tours</option>
+                <option value="destinations">Destinations</option>
+                <option value="promotions">Offers</option>
               </select>
             </label>
             <label className={styles.fieldLabel}>
-              Kind
+              Type
               <select className={styles.select} value={kind} onChange={(e) => setKind(e.target.value)}>
-                <option value="cover">cover</option>
-                <option value="gallery">gallery</option>
-                <option value="banner">banner</option>
+                <option value="cover">Cover photo</option>
+                <option value="gallery">Gallery photo</option>
+                <option value="banner">Offer banner</option>
               </select>
             </label>
           </div>
           <div className={styles.row2} style={{ marginTop: 10 }}>
             <label className={styles.fieldLabel}>
-              Alt Text
+              Description
               <input
                 className={styles.input}
                 value={alt}
                 onChange={(e) => setAlt(e.target.value)}
-                placeholder="Descriptive alt text for accessibility and SEO"
+                placeholder="Short description of what is in the photo"
               />
             </label>
             <label className={styles.fieldLabel}>
               Visibility
               <select className={styles.select} value={status} onChange={(e) => setStatus(e.target.value)}>
-                <option value="published">published</option>
-                <option value="draft">draft (admin-only)</option>
+                <option value="published">Public</option>
+                <option value="draft">Hidden (staff only)</option>
               </select>
             </label>
           </div>
           <div style={{ marginTop: 12 }}>
             <button type="submit" className={styles.btnPrimary} disabled={busy}>
-              {busy ? "Uploading..." : "Upload Image"}
+              {busy ? "Uploading..." : "Upload Photo"}
             </button>
           </div>
         </form>
@@ -222,26 +220,28 @@ export default function MediaPanel({ staff }) {
           return (
             <div key={item.id} className={styles.mediaCard}>
               <div className={styles.mediaThumb}>
-                <img src={`/api/admin/media/${item.id}/raw`} alt={item.alt || "Media asset"} />
+                <img
+                  src={item.url?.startsWith("/assets/") ? item.url : `/api/admin/media/${item.id}/raw`}
+                  alt={item.alt || "Photo"}
+                />
               </div>
               <div className={styles.mediaMeta}>
-                <strong>{item.alt || "Untitled asset"}</strong>
+                <strong>{item.alt || "Untitled photo"}</strong>
                 <small>
-                  {item.width}x{item.height} · {Math.round((item.sizeBytes || 0) / 1024)} KB · {item.status}
+                  {item.width}×{item.height} · {Math.round((item.sizeBytes || 0) / 1024)} KB ·{" "}
+                  {item.status === "published" ? "Public" : "Hidden"}
                 </small>
-                <small style={{ wordBreak: "break-all" }}>{item.url}</small>
                 {refs && (
                   <div style={{ display: "grid", gap: 4 }}>
                     <small className={styles.badge}>
-                      Refs — Dest: {refs.destinations}, Pkg: {refs.packages}, Promo: {refs.promotions}, CMS: {refs.cmsDocuments}
+                      Destinations: {refs.destinations} · Tours: {refs.packages} · Offers: {refs.promotions} · Pages: {refs.cmsDocuments}
                     </small>
                     {Array.isArray(refs.items) && refs.items.length > 0 && (
                       <div style={{ display: "grid", gap: 2, fontSize: "0.75rem", color: "#475569" }}>
                         {refs.items.map((ref, idx) => (
                           <div key={`${ref.ownerType}-${ref.ownerId}-${ref.scope}-${idx}`}>
                             <strong>[{ref.scope === "live" ? "Live" : "Draft"}]</strong>{" "}
-                            {ref.ownerType}: {ref.title || ref.slug || ref.ownerId}
-                            {ref.slug ? ` (/${ref.slug})` : ""}
+                            {OWNER_LABELS[ref.ownerType] || ref.ownerType}: {ref.title || ref.slug}
                           </div>
                         ))}
                       </div>
@@ -254,7 +254,7 @@ export default function MediaPanel({ staff }) {
                     className={styles.btnSecondary}
                     onClick={() => inspectReferences(item.id)}
                   >
-                    Refs
+                    Used on
                   </button>
                   {canWrite && (
                     <>

@@ -9,7 +9,7 @@ export default function MediaPickerModal({
   open,
   onClose,
   onSelect,
-  title = "Select image from Media Library",
+  title = "Choose a Photo",
 }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -25,7 +25,7 @@ export default function MediaPickerModal({
       const data = await adminApi("/media?limit=50");
       setItems(Array.isArray(data) ? data : []);
     } catch (e) {
-      setError(e.message || "Failed to load media library.");
+      setError(e.message || "Could not load photos.");
     } finally {
       setLoading(false);
     }
@@ -60,7 +60,7 @@ export default function MediaPickerModal({
         onClose();
       }
     } catch (e) {
-      setError(e.message || "Upload failed.");
+      setError(e.message || "Could not upload photo.");
     } finally {
       setUploading(false);
     }
@@ -81,43 +81,43 @@ export default function MediaPickerModal({
         {error && <div className={styles.alertError} style={{ marginBottom: 12 }}>{error}</div>}
 
         <form onSubmit={handleQuickUpload} className={styles.card} style={{ marginBottom: 16 }}>
-          <strong style={{ display: "block", marginBottom: 8 }}>Quick upload new image</strong>
+          <strong style={{ display: "block", marginBottom: 8 }}>Upload a new photo</strong>
           <div className={styles.row3}>
             <label className={styles.fieldLabel}>
-              File (JPEG/PNG/WebP/AVIF)
+              Choose photo
               <input name="file" type="file" accept="image/jpeg,image/png,image/webp,image/avif" required />
             </label>
             <label className={styles.fieldLabel}>
-              Folder
+              Section
               <select
                 className={styles.select}
                 value={uploadFolder}
                 onChange={(e) => setUploadFolder(e.target.value)}
               >
-                <option value="tours">tours</option>
-                <option value="destinations">destinations</option>
-                <option value="promotions">promotions</option>
+                <option value="tours">Tours</option>
+                <option value="destinations">Destinations</option>
+                <option value="promotions">Offers</option>
               </select>
             </label>
             <label className={styles.fieldLabel}>
-              Alt text
+              Description
               <input
                 className={styles.input}
                 value={uploadAlt}
                 onChange={(e) => setUploadAlt(e.target.value)}
-                placeholder="Descriptive image alt text"
+                placeholder="Short description of what is in the photo"
               />
             </label>
           </div>
           <div style={{ marginTop: 10 }}>
             <button type="submit" className={styles.btnPrimary} disabled={uploading}>
-              {uploading ? "Uploading..." : "Upload & use image"}
+              {uploading ? "Uploading..." : "Upload & use photo"}
             </button>
           </div>
         </form>
 
         {loading ? (
-          <p>Loading media assets...</p>
+          <p>Loading photos...</p>
         ) : (
           <div className={styles.mediaGrid}>
             {items.map((item) => (
@@ -125,12 +125,14 @@ export default function MediaPickerModal({
                 <div className={styles.mediaThumb}>
                   <img
                     src={item.url?.startsWith("/assets/") ? item.url : `/api/admin/media/${item.id}/raw`}
-                    alt={item.alt || "Asset"}
+                    alt={item.alt || "Photo"}
                   />
                 </div>
                 <div className={styles.mediaMeta}>
-                  <strong>{item.alt || "Untitled"}</strong>
-                  <small>{item.width}x{item.height} · {item.status}</small>
+                  <strong>{item.alt || "Untitled photo"}</strong>
+                  <small>
+                    {item.width}×{item.height} · {item.status === "published" ? "Public" : "Hidden"}
+                  </small>
                   <button
                     type="button"
                     className={styles.btnPrimary}
