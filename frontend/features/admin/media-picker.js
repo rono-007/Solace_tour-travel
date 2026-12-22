@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { adminApi } from "./admin-api";
+import { convertImageToWebp } from "./convert-to-webp";
 import styles from "./admin.module.css";
 
 export default function MediaPickerModal({
@@ -42,11 +43,12 @@ export default function MediaPickerModal({
     setUploading(true);
     setError("");
     try {
+      const processed = await convertImageToWebp(file);
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", processed.file);
       fd.append("folder", uploadFolder);
       fd.append("kind", "cover");
-      fd.append("alt", uploadAlt.trim() || file.name);
+      fd.append("alt", uploadAlt.trim() || processed.file.name);
       fd.append("status", "published");
       const created = await adminApi("/media", { method: "POST", body: fd });
       setUploadAlt("");

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
 import { useAdminBreadcrumb } from "./admin-context";
+import { convertImageToWebp, formatKb } from "./convert-to-webp";
 import RevalidatePendingBanner from "./revalidate-banner";
 import styles from "./admin.module.css";
 
@@ -43,17 +44,22 @@ export default function MediaPanel({ staff }) {
     setError("");
     setNotice("");
     try {
+      const processed = await convertImageToWebp(file);
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", processed.file);
       fd.append("folder", folder);
       fd.append("kind", kind);
-      fd.append("alt", alt.trim() || file.name);
+      fd.append("alt", alt.trim() || processed.file.name);
       fd.append("status", status);
       await adminApi("/media", { method: "POST", body: fd });
       setAlt("");
       event.currentTarget.reset();
       await loadMedia();
-      setNotice("Image uploaded to Neon Object Storage.");
+      setNotice(
+        processed.converted
+          ? `Converted to WebP (${formatKb(processed.originalBytes)} → ${formatKb(processed.finalBytes)}) and uploaded to Neon Object Storage.`
+          : "Image uploaded to Neon Object Storage.",
+      );
     } catch (e) {
       setError(e.message || "Upload failed.");
     } finally {
@@ -67,8 +73,9 @@ export default function MediaPanel({ staff }) {
     setError("");
     setNotice("");
     try {
+      const processed = await convertImageToWebp(file);
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", processed.file);
       fd.append("version", String(item.version ?? 1));
       await adminApi(`/media/${item.id}`, { method: "PUT", body: fd });
       const reval = await triggerFrontendRevalidate({ scope: "media" });
@@ -76,10 +83,13 @@ export default function MediaPanel({ staff }) {
       if (refsById[item.id]) {
         await inspectReferences(item.id);
       }
+      const webpSuffix = processed.converted
+        ? ` (WebP: ${formatKb(processed.originalBytes)} → ${formatKb(processed.finalBytes)})`
+        : "";
       setNotice(
         reval.ok
-          ? "Image replaced under a new immutable object key and cache refreshed."
-          : `Image replaced under a new immutable object key (cache refresh pending: ${reval.error}).`,
+          ? `Image replaced under a new immutable object key${webpSuffix} and cache refreshed.`
+          : `Image replaced under a new immutable object key${webpSuffix} (cache refresh pending: ${reval.error}).`,
       );
       if (reval.ok) {
         setPendingRevalidate(null);
