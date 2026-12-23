@@ -283,7 +283,16 @@ function DestinationGridSection({ props, places = [] }) {
         <p>{props.emptyState || "No destinations are currently published."}</p>
       ) : (
         <div className="cards">
-          {filtered.map((item) => (
+          {filtered.map((item) => {
+            const pillText =
+              item.planCount > 1
+                ? `${item.planCount} tours`
+                : item.durations?.length === 1
+                  ? `${item.durations[0]}D / ${Math.max(0, item.durations[0] - 1)}N`
+                  : item.planCount === 1
+                    ? "1 tour"
+                    : "";
+            return (
             <Link
               className="card"
               key={`${item.type}-${item.slug}`}
@@ -303,6 +312,7 @@ function DestinationGridSection({ props, places = [] }) {
                   image={item.coverImage}
                   sizes="(max-width: 480px) 88vw, (max-width: 1050px) 44vw, 295px"
                 />
+                {pillText && <span className="card-pill">{pillText}</span>}
               </span>
               <strong>
                 {item.name}
@@ -318,7 +328,8 @@ function DestinationGridSection({ props, places = [] }) {
               )}
               <small>{item.summary}</small>
             </Link>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>

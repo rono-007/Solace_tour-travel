@@ -687,7 +687,16 @@ export default function TravelSite({
               `${filter ? `${filter} · ` : ""}${matches.length} ${matches.length === 1 ? "package" : "packages"}`}
           </p>
           <div className="cards">
-            {matches.map(({ name, summary, coverImage, slug, type, durations, planCount }, index) => (
+            {matches.map(({ name, summary, coverImage, slug, type, durations, planCount }, index) => {
+              const pillText =
+                planCount > 1
+                  ? `${planCount} tours`
+                  : durations?.length === 1
+                    ? `${durations[0]}D / ${Math.max(0, durations[0] - 1)}N`
+                    : planCount === 1
+                      ? "1 tour"
+                      : "";
+              return (
               <Link
                 className="card"
                 key={name}
@@ -700,6 +709,7 @@ export default function TravelSite({
                     image={coverImage}
                     sizes="(max-width: 480px) 88vw, (max-width: 1050px) 44vw, 295px"
                   />
+                  {pillText && <span className="card-pill">{pillText}</span>}
                 </span>
                 <strong>
                   {name}
@@ -708,7 +718,8 @@ export default function TravelSite({
                 <span className="package-facts">{planCount} {planCount === 1 ? "itinerary" : "itineraries"}{durations.length > 0 && " · " + durations.join(" or ") + " days"}</span>
                 <small>{summary}</small>
               </Link>
-            ))}
+              );
+            })}
           </div>
         </section>
         )}
