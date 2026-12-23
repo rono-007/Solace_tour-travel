@@ -41,7 +41,7 @@ const ALLOWED_ADMIN_ROUTES = [
 
   // Enquiries & email outbox
   { methods: ["GET"], pattern: /^enquiries$/ },
-  { methods: ["GET"], pattern: /^enquiries\/export$/ },
+  { methods: ["GET"], pattern: /^enquiries\/(overview|export)$/ },
   { methods: ["GET"], pattern: /^enquiries\/outbox\/failed$/ },
   { methods: ["GET", "PATCH"], pattern: /^enquiries\/[0-9a-f-]{36}$/i },
   { methods: ["GET"], pattern: /^enquiries\/[0-9a-f-]{36}\/outbox-events$/i },

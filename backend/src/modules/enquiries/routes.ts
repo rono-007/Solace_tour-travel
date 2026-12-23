@@ -17,6 +17,7 @@ import {
 } from "../audit/service";
 import { formatEnquiryDetailDto, formatEnquirySummaryDto } from "./mapper";
 import {
+  enquiryOverview,
   findEnquiryDetailById,
   listEnquiriesScoped,
   listFailedOutboxJobs,
@@ -152,6 +153,13 @@ export function createAdminEnquiriesRoutes() {
       },
       "no-store",
     );
+  });
+
+  router.get("/overview", requirePermission("enquiries:read"), async (c) => {
+    const staff = c.get("staff")!;
+    const assignedTo = staff.permissions.includes("enquiries:read_all") ? undefined : staff.id;
+    const data = await enquiryOverview(createDb(c.env.DB), assignedTo);
+    return ok(c, data, 200, undefined, "no-store");
   });
 
   router.get("/export", requirePermission("enquiries:export"), async (c) => {

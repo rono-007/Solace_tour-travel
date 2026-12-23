@@ -50,7 +50,7 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
     }
   }
 
-  useAdminBreadcrumb("Templates", doc ? doc.title : "");
+  useAdminBreadcrumb("Page layouts", doc ? doc.title : "");
 
   useEffect(() => {
     loadTemplates(initialTemplateId || null);
@@ -123,9 +123,9 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
     <div className={styles.formGrid}>
       <div className={styles.panelHeader}>
         <div>
-          <h1>Shared Page Templates</h1>
+          <h1>Page layouts</h1>
           <p className={styles.panelSub}>
-            Control shared labels, empty states, section toggles, and bounded design tokens for tour category, destination, and package detail templates.
+            Changes to a layout apply to every page using it.
           </p>
         </div>
       </div>
@@ -142,7 +142,7 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
 
       <div className={styles.splitLayout}>
         <div className={styles.card}>
-          <h3>Templates ({templates.length})</h3>
+          <h3>Layouts ({templates.length})</h3>
           <div className={styles.listStack}>
             {templates.map((tpl) => (
               <button
@@ -156,7 +156,7 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
                 onClick={() => loadDetail(tpl.id)}
               >
                 <strong>{tpl.title}</strong>
-                <small>{tpl.key} · {tpl.hasUnpublishedChanges ? "Staged draft" : "Published"}</small>
+                <small>{tpl.hasUnpublishedChanges ? "Staged draft" : "Published"}</small>
               </button>
             ))}
           </div>
@@ -170,7 +170,7 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
               <div className={styles.panelHeader}>
                 <div>
                   <h2 style={{ margin: 0 }}>{doc.title}</h2>
-                  <small>Key: {doc.key} · v{doc.version}</small>
+                  <small>Applies to all pages using this layout</small>
                 </div>
                 <div className={styles.btnRow}>
                   {canWrite && (
@@ -180,7 +180,7 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
                   )}
                   {canPublish && (
                     <button type="button" className={styles.btnPrimary} disabled={busy} onClick={publishTemplate}>
-                      Publish Template
+                      Publish layout
                     </button>
                   )}
                 </div>
@@ -256,8 +256,8 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
                 </label>
               </div>
 
-              <div className={styles.card}>
-                <h3>Bounded Design Tokens</h3>
+              <details className={styles.card}>
+                <summary>Advanced appearance</summary>
                 <div className={styles.row3}>
                   <label className={styles.fieldLabel}>
                     Default Theme
@@ -313,10 +313,10 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
                     </select>
                   </label>
                 </div>
-              </div>
+              </details>
 
               <div className={styles.card}>
-                <h3>Shared Section Labels</h3>
+                <h3>Section headings</h3>
                 <div className={styles.row2}>
                   <label className={styles.fieldLabel}>
                     Itinerary Heading
@@ -374,14 +374,14 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
               </div>
 
               {revisions.length > 0 && (
-                <div className={styles.card}>
-                  <h3>Revision History ({revisions.length})</h3>
+                <details className={styles.card}>
+                  <summary>Previous versions ({revisions.length})</summary>
                   {revisions.slice(0, 5).map((r) => (
                     <div key={r.id} style={{ padding: "6px 0", borderBottom: "1px solid #e7ebe4" }}>
                       <strong>#{r.revisionNumber}</strong> — {r.summary} ({new Date(r.createdAt * 1000).toLocaleString()})
                     </div>
                   ))}
-                </div>
+                </details>
               )}
             </div>
           )}

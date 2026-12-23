@@ -75,9 +75,9 @@ describe("Frontend integration, CMS seed validity & admin domain safety", () => 
       resolve(frontendRoot, "features/admin/overview-panel.js"),
       "utf8",
     );
-    expect(overviewSource).toContain("/analytics/dashboard");
+    expect(overviewSource).toContain("/enquiries/overview");
     expect(overviewSource).toContain("/analytics/summary");
-    expect(overviewSource).toContain("eventsByType");
+    expect(overviewSource).toContain("state.data.days.slice(-period)");
     expect(overviewSource).toContain("Unavailable");
     expect(overviewSource).not.toContain('"/overview"');
     expect(overviewSource).not.toContain("byEventType");
@@ -145,10 +145,10 @@ describe("Frontend integration, CMS seed validity & admin domain safety", () => 
       resolve(frontendRoot, "features/admin/admin-shell.js"),
       "utf8",
     );
-    expect(shellSource).toContain('label: "Content"');
+    expect(shellSource).toContain('label: "Workspace"');
     expect(shellSource).toContain('label: "Site design"');
-    expect(shellSource).toContain('label: "Operations"');
-    expect(shellSource).toContain('label: "Header & Footer"');
+    expect(shellSource).toContain('label: "Administration"');
+    expect(shellSource).toContain('label: "Website"');
     expect(shellSource).toContain("<TopBreadcrumb pathname={pathname} />");
     expect(shellSource).toContain("sidebarRolePill");
     expect(shellSource).not.toContain('<span>Solace Studio</span>\n        </div>\n        <div className={styles.btnRow}>');
@@ -162,7 +162,7 @@ describe("Frontend integration, CMS seed validity & admin domain safety", () => 
     expect(pagesSource).toContain('"Published"');
     expect(pagesSource).toContain("Review & publish");
     expect(pagesSource).toContain("canPublish");
-    expect(pagesSource).toContain("In-Editor Preview (Unsaved)");
+    expect(pagesSource).toContain("Preview current edits");
     expect(pagesSource).toContain("Saved Draft Site");
     expect(pagesSource).toContain("useAdminBreadcrumb");
 
@@ -177,8 +177,8 @@ describe("Frontend integration, CMS seed validity & admin domain safety", () => 
       resolve(frontendRoot, "features/admin/overview-panel.js"),
       "utf8",
     );
-    expect(overviewSource).toContain("Unpublished Changes");
-    expect(overviewSource).toContain("Enquiries Awaiting Attention");
+    expect(overviewSource).toContain("Recent drafts");
+    expect(overviewSource).toContain("Needs a reply");
     expect(overviewSource).toContain("Failed Email Deliveries");
 
     const toursSource = readFileSync(

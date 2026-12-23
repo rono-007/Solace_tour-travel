@@ -66,6 +66,7 @@ export default function PromotionsPanel({ staff }) {
     startsAtDate: isoDateDaysFromNow(0),
     endsAtDate: isoDateDaysFromNow(30),
   });
+  const [editing, setEditing] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -288,6 +289,7 @@ export default function PromotionsPanel({ staff }) {
       const revalOpts = { scope: "promotions", path: "/" };
       const reval = await triggerFrontendRevalidate(revalOpts);
       startNewPromotion();
+      setEditing(false);
       setNotice("Promotion deleted.");
       await loadAll();
       if (reval.ok) {
@@ -310,13 +312,13 @@ export default function PromotionsPanel({ staff }) {
     <div className={styles.formGrid}>
       <div className={styles.panelHeader}>
         <div>
-          <h1>Promotions &amp; Special Deals</h1>
+          <h1>Promotions</h1>
           <p className={styles.panelSub}>
-            Schedule the homepage flyer banner and navbar offer deal highlight tied to published tour packages.
+            Choose a tour and schedule when its offer appears.
           </p>
         </div>
         {canWrite && (
-          <button type="button" className={styles.btnSecondary} onClick={startNewPromotion}>
+          <button type="button" className={styles.btnSecondary} onClick={() => { startNewPromotion(); setEditing(true); }}>
             + New Promotion
           </button>
         )}
@@ -332,7 +334,7 @@ export default function PromotionsPanel({ staff }) {
         }}
       />
 
-      <div className={styles.splitLayout}>
+      <div className={editing ? styles.splitLayout : styles.formGrid}>
         <div className={styles.card}>
           <h3>Promotions ({promotions.length})</h3>
           {loading ? (
@@ -354,6 +356,7 @@ export default function PromotionsPanel({ staff }) {
                       setError("");
                       setNotice("");
                       setBannerPreviewUrl("");
+                      setEditing(true);
                       setForm(promotionToForm(p));
                     }}
                   >
@@ -376,7 +379,7 @@ export default function PromotionsPanel({ staff }) {
           )}
         </div>
 
-        <form className={styles.card} onSubmit={handleSubmit}>
+        {editing && <form className={styles.card} onSubmit={handleSubmit}>
           <h2>{form.id ? `Edit ${form.headline || "Promotion"}` : "Create Promotion"}</h2>
           <div className={styles.formGrid}>
             <div className={styles.row2}>
@@ -554,7 +557,7 @@ export default function PromotionsPanel({ staff }) {
               </div>
             )}
           </div>
-        </form>
+        </form>}
       </div>
 
       <MediaPickerModal

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { adminApi, triggerFrontendRevalidate } from "./admin-api";
 import { useAdminBreadcrumb } from "./admin-context";
@@ -96,9 +97,9 @@ export default function AppearancePanel({ staff }) {
     <div className={styles.formGrid}>
       <div className={styles.panelHeader}>
         <div>
-          <h1>Appearance, Menus & Shared UI Copy</h1>
+          <h1>Site design</h1>
           <p className={styles.panelSub}>
-            Manage header branding, navigation links, footer columns, contact info, and interface copy.
+            Choose the details that appear across your website.
           </p>
         </div>
         <div className={styles.tabBar} style={{ borderBottom: 0, marginBottom: 0 }}>
@@ -114,8 +115,9 @@ export default function AppearancePanel({ staff }) {
             className={tab === "copy" ? `${styles.tabBtn} ${styles.tabBtnActive}` : styles.tabBtn}
             onClick={() => setTab("copy")}
           >
-            Shared UI Copy
+            Website text
           </button>
+          <Link href="/admin/templates" className={styles.tabBtn}>Page layouts</Link>
         </div>
       </div>
 
@@ -137,7 +139,7 @@ export default function AppearancePanel({ staff }) {
       {tab === "appearance" && appContent && (
         <div className={styles.formGrid}>
           <div className={styles.card}>
-            <h2>Brand Identity & Header CTA</h2>
+            <h2>Logo and header button</h2>
             <div className={styles.row2}>
               <label className={styles.fieldLabel}>
                 Brand Name
@@ -533,7 +535,7 @@ export default function AppearancePanel({ staff }) {
 
       {tab === "copy" && copyContent && (
         <div className={styles.card}>
-          <h2>Shared Finder, Form & Error Copy</h2>
+          <h2>Search and form messages</h2>
           <div className={styles.formGrid}>
             <h3>Search Bar</h3>
             <div className={styles.row3}>

@@ -60,7 +60,7 @@ export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https
   const [summary, setSummary] = useState("");
   const [activeSectionIdx, setActiveSectionIdx] = useState(0);
   const [editorTab, setEditorTab] = useState("sections");
-  const [pagesDrawerOpen, setPagesDrawerOpen] = useState(true);
+  const [pagesDrawerOpen, setPagesDrawerOpen] = useState(false);
   const [mobileView, setMobileView] = useState("edit"); // "edit" | "preview"
   const [previewMode, setPreviewMode] = useState("unsaved"); // "unsaved" | "saved-site"
   const [viewport, setViewport] = useState("desktop");
@@ -153,7 +153,7 @@ export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https
       const requested =
         keepId && items.some((item) => item.id === keepId) ? keepId : null;
       const homeDoc = items.find((item) => item.slug === "home");
-      const targetId = requested || homeDoc?.id || items[0]?.id;
+      const targetId = requested || (keepId ? homeDoc?.id : null);
       if (targetId) {
         await loadDetail(targetId);
       }
@@ -172,6 +172,8 @@ export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https
       ]);
       const draftData = detail.draft || detail.published || {};
       setSelectedId(detail.id);
+      setPagesDrawerOpen(false);
+      setEditorTab("sections");
       setDoc(detail);
       setTitle(detail.draftTitle || detail.title || "");
       setSlug(detail.draftSlug || detail.slug || "");
@@ -555,7 +557,7 @@ export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https
       <div className={styles.stickyEditorBar} role="region" aria-label="Document controls">
         <div className={styles.stickyTitleBlock}>
           <div className={styles.stickyTitleRow}>
-            <h2>{doc ? doc.draftTitle || doc.title : "Page Editor"}</h2>
+            <h2>{doc ? doc.draftTitle || doc.title : "Pages"}</h2>
             {doc && (
               <>
                 <span
@@ -592,14 +594,14 @@ export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https
         </div>
 
         <div className={styles.btnRow}>
-          <button
+          {doc && <button
             type="button"
             className={styles.btnGhost}
             onClick={() => setPagesDrawerOpen((v) => !v)}
             aria-expanded={pagesDrawerOpen}
           >
-            {pagesDrawerOpen ? "Hide pages ◀" : `Pages (${docs.length}) ▶`}
-          </button>
+            {pagesDrawerOpen ? "Hide pages ◀" : "Switch page"}
+          </button>}
           {canWrite && (
             <button
               type="button"
@@ -654,7 +656,7 @@ export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https
 
       {newPageOpen && (
         <form onSubmit={handleCreatePage} className={styles.card}>
-          <h3>Create Custom CMS Page</h3>
+          <h3>Create a page</h3>
           <div className={styles.row3}>
             <label className={styles.fieldLabel}>
               Page Title
@@ -713,7 +715,7 @@ export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https
       />
 
       {/* Mobile & Tablet Edit / Preview View Switcher */}
-      <div className={styles.mobileViewToggleBar} role="tablist" aria-label="Editor or Preview mode">
+      <div className={styles.mobileViewToggleBar} hidden={!doc} role="tablist" aria-label="Editor or Preview mode">
         <div className={styles.btnRow}>
           <button
             type="button"
@@ -741,11 +743,11 @@ export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https
       <div className={mobileView === "edit" ? styles.formGrid : styles.paneHidden}>
         <div
           className={
-            pagesDrawerOpen ? styles.pageWorkspace : styles.pageWorkspaceCollapsed
+            !doc ? styles.formGrid : pagesDrawerOpen ? styles.pageWorkspace : styles.pageWorkspaceCollapsed
           }
         >
           {/* Collapsible Page Picker */}
-          {pagesDrawerOpen && (
+          {(!doc || pagesDrawerOpen) && (
             <aside className={styles.secondaryCard} aria-label="CMS pages">
               <h3>Pages ({docs.length})</h3>
               <div className={styles.listStack}>
@@ -779,7 +781,7 @@ export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https
                       {item.draftSlug && item.draftSlug !== item.slug
                         ? ` → /${item.draftSlug}`
                         : ""}
-                      {item.hasUnpublishedChanges ? " · Staged" : ""}
+                      {item.hasUnpublishedChanges ? " · Unpublished changes" : ""}
                     </small>
                   </button>
                 ))}
@@ -890,7 +892,7 @@ export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https
                         }}
                         aria-label={`Delete section ${idx + 1}`}
                       >
-                        Del
+                        Delete
                       </button>
                     </div>
                   </div>
@@ -900,15 +902,15 @@ export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https
           )}
 
           {/* Wide Editing Area (Primary Visual Focus) */}
-          <div className={styles.editorCard} ref={editorMainRef}>
+          <div hidden={!doc} className={styles.editorCard} ref={editorMainRef}>
             {!doc ? (
-              <p>Select a page from the page picker to start editing.</p>
+              <p>Select a page to edit its content.</p>
             ) : (
               <>
                 <div className={styles.tabBar}>
                   {[
-                    ["sections", "Section Inspector"],
-                    ["seo", "SEO, Slug & JSON-LD"],
+                    ["sections", "Content"],
+                    ["seo", "Page settings"],
                     ["revisions", `Revisions (${revisions.length})`],
                   ].map(([key, label]) => (
                     <button
@@ -927,7 +929,7 @@ export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https
                 {editorTab === "sections" && activeSection && (
                   <div className={styles.formGrid}>
                     <label className={styles.fieldLabel}>
-                      Revision Summary Note (optional)
+                      Change note (optional)
                       <input
                         className={styles.input}
                         value={summary}
@@ -1080,15 +1082,15 @@ export default function PagesPanel({ staff, initialPageId = "", siteUrl = "https
       </div>
 
       {/* Preview Workspace (always visible below on desktop, toggled via Edit/Preview on mobile/tablet) */}
-      <div className={mobileView === "preview" ? styles.formGrid : styles.paneHidden}>
+      <div hidden={!doc} className={mobileView === "preview" ? styles.formGrid : styles.paneHidden}>
         <div className={styles.card}>
           <div className={styles.panelHeader} style={{ marginBottom: 12 }}>
             <div>
               <div className={styles.btnRow}>
                 <strong>
                   {previewMode === "unsaved"
-                    ? "In-Editor Preview (Unsaved)"
-                    : "Saved Draft Full-Site Preview"}
+                    ? "Preview current edits"
+                    : "Saved draft preview"}
                 </strong>
                 <span className={previewMode === "unsaved" ? styles.badgeDraft : styles.badge}>
                   {previewMode === "unsaved"

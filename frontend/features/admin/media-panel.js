@@ -164,7 +164,7 @@ export default function MediaPanel({ staff }) {
       />
 
       {canWrite && (
-        <form onSubmit={handleUpload} className={styles.card}>
+        <form id="upload" onSubmit={handleUpload} className={styles.card}>
           <h2>Upload Photo</h2>
           <div className={styles.row3}>
             <label className={styles.fieldLabel}>
@@ -231,6 +231,8 @@ export default function MediaPanel({ staff }) {
                   {item.width}×{item.height} · {Math.round((item.sizeBytes || 0) / 1024)} KB ·{" "}
                   {item.status === "published" ? "Public" : "Hidden"}
                 </small>
+                <details>
+                  <summary>Photo options</summary>
                 {refs && (
                   <div style={{ display: "grid", gap: 4 }}>
                     <small className={styles.badge}>
@@ -282,6 +284,7 @@ export default function MediaPanel({ staff }) {
                     </>
                   )}
                 </div>
+                </details>
               </div>
             </div>
           );

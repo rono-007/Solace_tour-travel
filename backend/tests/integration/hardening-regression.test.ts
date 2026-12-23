@@ -606,6 +606,20 @@ describe("hardening regression suite (Phases 2-14)", () => {
     expect(listBody.meta.scope).toBe("assigned");
     expect(listBody.data.map((r) => r.id)).toEqual([idManager]);
 
+    const overview = await app.fetch(
+      new Request("http://localhost/api/v1/admin/enquiries/overview", {
+        headers: { Authorization: `Bearer ${managerToken}` },
+      }),
+      bindings,
+    );
+    expect(overview.status).toBe(200);
+    const { data } = await overview.json() as {
+      data: { days: Array<{ total: number }>; statuses: Array<{ status: string; total: number }> };
+    };
+    expect(data.days).toHaveLength(30);
+    expect(data.days.reduce((sum, day) => sum + day.total, 0)).toBe(1);
+    expect(data.statuses).toEqual([{ status: "new", total: 1 }]);
+
     // Manager blocked from agent's enquiry detail, note, outbox-events, export, and retry
     expect(
       (

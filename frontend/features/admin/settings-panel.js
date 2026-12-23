@@ -19,6 +19,14 @@ export default function SettingsPanel({ staff }) {
   const canSettings = perms.has("settings:write");
   const canRedirects = perms.has("cms:redirects");
 
+  useEffect(() => {
+    if (window.location.hash === "#redirects") {
+      const section = document.getElementById("redirects");
+      section.open = true;
+      section.scrollIntoView();
+    }
+  }, []);
+
   const [settings, setSettings] = useState([]);
   const [redirects, setRedirects] = useState([]);
   const [editKey, setEditKey] = useState("whatsapp_number");
@@ -135,9 +143,9 @@ export default function SettingsPanel({ staff }) {
     <div className={styles.formGrid}>
       <div className={styles.panelHeader}>
         <div>
-          <h1>Settings & URL Redirects</h1>
+          <h1>Settings</h1>
           <p className={styles.panelSub}>
-            Update allowlisted public agency settings and loop-checked 301/302 URL redirects. Operational secrets remain exclusively in Worker secrets.
+            Manage the contact and booking details shown to travellers.
           </p>
         </div>
       </div>
@@ -152,15 +160,15 @@ export default function SettingsPanel({ staff }) {
         }}
       />
 
-      <div className={styles.splitLayout}>
+      <div className={styles.formGrid}>
         <div className={styles.card}>
-          <h2>Allowlisted Site Settings</h2>
+          <h2>Business details</h2>
           {settings.length > 0 && (
             <div className={styles.listStack} style={{ marginBottom: 14 }}>
               {settings.map((s) => (
                 <div key={s.key} className={styles.listItem}>
                   <div className={styles.btnRow} style={{ justifyContent: "space-between" }}>
-                    <strong>{s.key}</strong>
+                    <strong>{ALLOWLIST_KEYS.find(item => item.key === s.key)?.label || s.key}</strong>
                     <span className={s.isPublic ? styles.badgeLive : styles.badge}>
                       {s.isPublic ? "Public" : "Internal"} · v{s.version}
                     </span>
@@ -223,8 +231,8 @@ export default function SettingsPanel({ staff }) {
           )}
         </div>
 
-        <div className={styles.card}>
-          <h2>URL Redirects ({redirects.length})</h2>
+        <details id="redirects" className={styles.card}>
+          <summary>Advanced · URL redirects ({redirects.length})</summary>
           {canRedirects && (
             <form onSubmit={createRedirect} className={styles.formGrid} style={{ marginBottom: 16 }}>
               <div className={styles.row3}>
@@ -288,7 +296,7 @@ export default function SettingsPanel({ staff }) {
               </div>
             ))}
           </div>
-        </div>
+        </details>
       </div>
     </div>
   );

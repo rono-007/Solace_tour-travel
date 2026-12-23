@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, type SQL } from "drizzle-orm";
+import { and, count, desc, gte, sql, eq, isNull, type SQL } from "drizzle-orm";
 import type { AppDatabase } from "../../database/client";
 import {
   emailOutbox,
@@ -7,6 +7,29 @@ import {
   enquiryNotes,
   users,
 } from "../../database/schema";
+
+export async function enquiryOverview(db: AppDatabase, assignedTo?: string) {
+  const scope = and(isNull(enquiries.deletedAt), assignedTo ? eq(enquiries.assignedTo, assignedTo) : undefined);
+  // Use Indian calendar days even when the Worker runs in UTC.
+  const offset = 19800;
+  const today = Math.floor((Date.now() / 1000 + offset) / 86400);
+  const start = today - 29;
+  const day = sql<number>`cast((${enquiries.createdAt} + 19800) / 86400 as integer)`;
+  const [statuses, daily] = await Promise.all([
+    db.select({ status: enquiries.status, total: count() }).from(enquiries)
+      .where(scope).groupBy(enquiries.status),
+    db.select({ day, total: count() }).from(enquiries)
+      .where(and(scope, gte(enquiries.createdAt, start * 86400 - offset))).groupBy(day),
+  ]);
+  const totals = new Map(daily.map(row => [row.day, row.total]));
+  return {
+    statuses,
+    days: Array.from({ length: 30 }, (_, index) => ({
+      date: new Date((start + index) * 86400000).toISOString().slice(0, 10),
+      total: totals.get(start + index) ?? 0,
+    })),
+  };
+}
 
 export async function listEnquiriesScoped(
   db: AppDatabase,

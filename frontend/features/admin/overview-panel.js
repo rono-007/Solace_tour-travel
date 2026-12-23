@@ -6,25 +6,65 @@ import { adminApi } from "./admin-api";
 import { useAdminBreadcrumb } from "./admin-context";
 import styles from "./admin.module.css";
 
-function StatCard({ label, state, value, subtext }) {
-  const display =
-    state.status === "loading"
-      ? "…"
-      : state.status === "ok"
-        ? value
-        : "Unavailable";
-  const sub =
-    state.status === "loading"
-      ? "Loading…"
-      : state.status === "ok"
-        ? subtext
-        : "Could not load metric";
+function Metric({ href, label, state, value }) {
+  return (
+    <Link href={href} className={styles.metric}>
+      <span>{label} ↗</span>
+      <strong>{state.status === "loading" ? "…" : state.status === "ok" ? value : "Unavailable"}</strong>
+    </Link>
+  );
+}
+
+function EnquiryCharts({ state, assigned }) {
+  const [period, setPeriod] = useState(7);
+  if (state.status !== "ok") {
+    return <p role="status">{state.status === "loading" ? "Loading charts…" : "Enquiry charts unavailable."}</p>;
+  }
+  const days = state.data.days.slice(-period);
+  const highest = Math.max(1, ...days.map(day => day.total));
+  const total = days.reduce((sum, day) => sum + day.total, 0);
+  const statuses = state.data.statuses;
+  const count = statuses.reduce((sum, row) => sum + row.total, 0);
+  const dateLabel = date => new Date(date).toLocaleDateString("en-GB", {
+    timeZone: "UTC", day: "numeric", month: "short",
+  });
 
   return (
-    <div className={styles.statBox}>
-      <small>{label}</small>
-      <strong>{display}</strong>
-      <small>{sub}</small>
+    <div className={styles.charts}>
+      <section className={styles.chart}>
+        <div className={styles.panelHeader}>
+          <h2>{assigned ? "Assigned enquiries" : "Enquiries received"}</h2>
+          <div className={styles.period}>
+            {[7, 30].map(n => (
+              <button key={n} aria-pressed={period === n} onClick={() => setPeriod(n)}>{n} days</button>
+            ))}
+          </div>
+        </div>
+        <p>{total} enquiries · {dateLabel(days[0].date)} – {dateLabel(days.at(-1).date)} IST</p>
+        <div className={styles.bars}>
+          {days.map(({ date, total }) => (
+            <div key={date} style={{ height: total / highest * 100 + "%" }}
+              title={dateLabel(date) + " · " + total}>
+              {period === 7 && <span>{total}</span>}
+            </div>
+          ))}
+        </div>
+        <details>
+          <summary>Daily counts</summary>
+          {days.map(day => <p key={day.date}>{dateLabel(day.date)} · {day.total}</p>)}
+        </details>
+      </section>
+      <section className={styles.chart}>
+        <h2>Enquiries by status</h2>
+        <p>{count} total · All dates</p>
+        {statuses.map(({ status, total }) => (
+          <Link className={styles.statusLine} key={status} href={"/admin/enquiries?status=" + encodeURIComponent(status)}>
+            <span>{status.replaceAll("_", " ")}</span><strong>{total}</strong>
+            <progress value={total} max={count} aria-label={status} />
+          </Link>
+        ))}
+        {!count && <p>No enquiries yet.</p>}
+      </section>
     </div>
   );
 }
@@ -53,10 +93,10 @@ export default function OverviewPanel({ staff }) {
   const canReadDestinations = perms.has("destinations:read");
   const canReadEnquiries = perms.has("enquiries:read");
   const canReadOutbox = perms.has("enquiries:retry");
-  const canReadAudit = perms.has("audit:read");
+
 
   const [dashboardState, setDashboardState] = useState({
-    status: canReadAnalytics ? "loading" : "idle",
+    status: canReadEnquiries ? "loading" : "idle",
     data: null,
     error: "",
   });
@@ -106,7 +146,7 @@ export default function OverviewPanel({ staff }) {
     async function load() {
       const asArray = (v) => (Array.isArray(v) ? v : []);
       const [dash, sum, cms, tours, enqs, failed] = await Promise.all([
-        fetchState(canReadAnalytics, "/analytics/dashboard"),
+        fetchState(canReadEnquiries, "/enquiries/overview"),
         fetchState(canReadAnalytics, "/analytics/summary"),
         fetchState(canReadCms, "/cms/documents", asArray),
         fetchState(canReadTours, "/tours?limit=50", asArray),
@@ -169,79 +209,53 @@ export default function OverviewPanel({ staff }) {
           }))
       : [];
 
-  const pendingWorkItems = [...pendingCmsItems, ...pendingTourItems];
-  const unpublishedCmsCount = pendingCmsItems.length;
-  const analyticsEntries = Object.entries(summary.eventsByType || {});
-
-  const loadErrors = [
-    dashboardState,
-    summaryState,
-    cmsState,
-    toursState,
-    enquiriesState,
-    failedOutboxState,
-  ]
-    .filter((s) => s.status === "error" && s.error)
-    .map((s) => s.error);
+  const pendingWorkItems = [...pendingCmsItems, ...pendingTourItems]
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  const home = cmsDocs.find(doc => doc.kind === "page" && doc.slug === "home");
+  const newCount = dashboard.statuses?.find(row => row.status === "new")?.total ?? 0;
+  const shortcuts = [
+    canReadEnquiries && ["/admin/enquiries", "Open enquiries"],
+    home && perms.has("cms:write") && [cmsDocHref(home), "Edit homepage"],
+    perms.has("media:write") && perms.has("media:read") && ["/admin/media#upload", "Upload photo"],
+    (canReadTours || canReadDestinations) && ["/admin/catalogue", "Open catalogue"],
+  ].filter(Boolean);
 
   return (
-    <div className={styles.formGrid}>
+    <div className={styles.dashboard}>
       <div className={styles.panelHeader}>
-        <div>
-          <h1>Welcome back{staff?.name ? `, ${staff.name.split(" ")[0]}` : ""}</h1>
-          <p className={styles.panelSub}>
-            Prioritized work items, drafts awaiting publication, and operational alerts.
-          </p>
-        </div>
+        <h1>Overview</h1>
         <div className={styles.btnRow}>
-          {canReadCms && (
-            <Link href="/admin/pages" className={styles.btnSecondary}>
-              Edit Pages
-            </Link>
-          )}
-          {(canReadTours || canReadDestinations) && (
-            <Link href="/admin/catalogue" className={styles.btnPrimary}>
-              Tour catalogue
-            </Link>
-          )}
-          {canReadEnquiries && (
-            <Link href="/admin/enquiries?status=new" className={styles.btnSecondary}>
-              Enquiry Queue
-            </Link>
-          )}
+          {shortcuts.map(([href, label]) => <Link key={href} href={href} className={styles.btnSecondary}>{label}</Link>)}
         </div>
       </div>
-
-      {loadErrors.length > 0 && (
-        <div className={styles.alertError}>
-          Some workspace feeds failed to load: {loadErrors.join(" · ")}
-        </div>
-      )}
+      <div className={styles.metrics}>
+        {canReadEnquiries && <Metric href="/admin/enquiries?status=new" label="New enquiries" state={dashboardState} value={newCount} />}
+        {canReadCms && <Metric href="#drafts" label="Site drafts" state={cmsState} value={pendingCmsItems.length} />}
+        {canReadTours && canReadAnalytics && <Metric href="/admin/catalogue" label="Published tours" state={summaryState} value={summary.packagesByStatus?.published ?? 0} />}
+      </div>
+      {canReadEnquiries && <EnquiryCharts state={dashboardState} assigned={!perms.has("enquiries:read_all")} />}
 
       {/* Actionable Daily Work Queues (Above Summary Metrics) */}
-      <div className={styles.workQueueGrid}>
+      <div className={styles.dailyWork}>
         {(canReadCms || canReadTours) && (
-          <section className={styles.editorCard} aria-label="Pending publication work">
+          <section id="drafts" className={styles.editorCard} aria-label="Pending publication work">
             <div className={styles.panelHeader} style={{ marginBottom: 12 }}>
               <div>
-                <h2 style={{ margin: 0 }}>Unpublished Changes</h2>
+                <h2 style={{ margin: 0 }}>Recent drafts</h2>
                 <small className={styles.panelSub}>
-                  Drafts and staged edits awaiting review or publish
+                  Resume editing or review changes
                 </small>
               </div>
-              {cmsState.status === "ok" && toursState.status !== "loading" && (
-                <span className={styles.badgeDraft}>{pendingWorkItems.length}</span>
-              )}
+
             </div>
 
             {cmsState.status === "loading" || toursState.status === "loading" ? (
               <p className={styles.panelSub}>Loading pending drafts…</p>
-            ) : (canReadCms && cmsState.status === "error") &&
-              (!canReadTours || toursState.status === "error") ? (
+            ) : (cmsState.status === "error" || toursState.status === "error") ? (
               <p className={styles.panelSub}>Unpublished work list unavailable.</p>
             ) : pendingWorkItems.length === 0 ? (
               <p className={styles.panelSub}>
-                No unpublished drafts. All visible pages and tours match live content.
+                No recent drafts.
               </p>
             ) : (
               <div className={styles.listStack}>
@@ -266,7 +280,7 @@ export default function OverviewPanel({ staff }) {
           <section className={styles.editorCard} aria-label="Assigned enquiries awaiting attention">
             <div className={styles.panelHeader} style={{ marginBottom: 12 }}>
               <div>
-                <h2 style={{ margin: 0 }}>Enquiries Awaiting Attention</h2>
+                <h2 style={{ margin: 0 }}>Needs a reply</h2>
                 <small className={styles.panelSub}>
                   {perms.has("enquiries:read_all")
                     ? "New customer enquiries across the team"
@@ -306,17 +320,17 @@ export default function OverviewPanel({ staff }) {
           </section>
         )}
 
-        {canReadOutbox && (
+        {canReadOutbox && (failedJobs.length > 0 || failedOutboxState.status === "error") && (
           <section className={styles.editorCard} aria-label="Failed email deliveries">
             <div className={styles.panelHeader} style={{ marginBottom: 12 }}>
               <div>
                 <h2 style={{ margin: 0 }}>Failed Email Deliveries</h2>
                 <small className={styles.panelSub}>
-                  Outbox jobs requiring inspection or manual retry
+                  Review failed messages and retry delivery
                 </small>
               </div>
               <Link href="/admin/enquiries" className={styles.btnGhost}>
-                Outbox →
+                Review →
               </Link>
             </div>
 
@@ -349,103 +363,6 @@ export default function OverviewPanel({ staff }) {
         )}
       </div>
 
-      {/* Summary Metrics (Below Actionable Work Lists) */}
-      <div className={styles.secondaryCard}>
-        <div className={styles.panelHeader} style={{ marginBottom: 12 }}>
-          <h3 style={{ margin: 0 }}>Summary Metrics</h3>
-        </div>
-        <div className={styles.statGrid}>
-          {canReadTours && canReadAnalytics && (
-            <StatCard
-              label="Published Tours"
-              state={summaryState}
-              value={summary.packagesByStatus?.published ?? 0}
-              subtext={`${summary.packagesByStatus?.draft ?? 0} drafts`}
-            />
-          )}
-
-          {canReadDestinations && canReadAnalytics && (
-            <StatCard
-              label="Published Destinations"
-              state={
-                dashboardState.status === "ok" && summaryState.status === "ok"
-                  ? dashboardState
-                  : dashboardState.status === "loading" || summaryState.status === "loading"
-                    ? { status: "loading" }
-                    : { status: "error" }
-              }
-              value={dashboard.publishedDestinations ?? 0}
-              subtext={`${summary.destinationsByStatus?.draft ?? 0} drafts`}
-            />
-          )}
-
-          {canReadCms && (
-            <StatCard
-              label="CMS Documents"
-              state={cmsState}
-              value={cmsDocs.length}
-              subtext={`${unpublishedCmsCount} pending publish`}
-            />
-          )}
-
-          {canReadEnquiries && canReadAnalytics && (
-            <StatCard
-              label="Total Enquiries"
-              state={
-                dashboardState.status === "ok" && summaryState.status === "ok"
-                  ? dashboardState
-                  : dashboardState.status === "loading" || summaryState.status === "loading"
-                    ? { status: "loading" }
-                    : { status: "error" }
-              }
-              value={dashboard.totalEnquiries ?? 0}
-              subtext={`${summary.enquiriesByStatus?.new ?? 0} new`}
-            />
-          )}
-
-          {canReadOutbox && canReadAnalytics && (
-            <StatCard
-              label="Email Outbox Pending"
-              state={dashboardState}
-              value={dashboard.pendingOutboxJobs ?? 0}
-              subtext={`${dashboard.failedOutboxJobs ?? 0} failed`}
-            />
-          )}
-
-          {canReadAudit && canReadAnalytics && (
-            <StatCard
-              label="Security Rejections (24h)"
-              state={dashboardState}
-              value={dashboard.securityRejectionsLast24h ?? 0}
-              subtext="Last 24 hours"
-            />
-          )}
-        </div>
-      </div>
-
-      {canReadAnalytics && (
-        <div className={styles.card}>
-          <div className={styles.panelHeader} style={{ marginBottom: 12 }}>
-            <h2 style={{ margin: 0 }}>Last 30 Days Activity</h2>
-          </div>
-          {summaryState.status === "loading" ? (
-            <p className={styles.panelSub}>Loading analytics summary…</p>
-          ) : summaryState.status === "error" ? (
-            <p className={styles.panelSub}>Analytics events unavailable.</p>
-          ) : analyticsEntries.length === 0 ? (
-            <p className={styles.panelSub}>No analytics events recorded in this period.</p>
-          ) : (
-            <div className={styles.statGrid}>
-              {analyticsEntries.map(([eventType, count]) => (
-                <div key={eventType} className={styles.miniMetric}>
-                  <small>{eventType.replace(/_/g, " ")}</small>
-                  <strong>{count}</strong>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }

@@ -20,8 +20,9 @@ const OVERVIEW_ITEM = {
 
 const NAV_GROUPS = [
   {
-    label: "Content",
+    label: "Workspace",
     items: [
+      { href: "/admin/enquiries", label: "Enquiries", perm: "enquiries:read" },
       { href: "/admin/pages", label: "Pages", perm: "cms:read" },
       {
         href: "/admin/catalogue",
@@ -34,17 +35,15 @@ const NAV_GROUPS = [
     ],
   },
   {
-    label: "Site design",
+    label: "Website",
     items: [
-      { href: "/admin/appearance", label: "Header & Footer", perm: "cms:read" },
-      { href: "/admin/templates", label: "Templates", perm: "cms:read" },
+      { href: "/admin/appearance", label: "Site design", perm: "cms:read", matchPrefixes: ["/admin/appearance", "/admin/templates"] },
       { href: "/admin/seo", label: "SEO", perm: "cms:read" },
     ],
   },
   {
-    label: "Operations",
+    label: "Administration",
     items: [
-      { href: "/admin/enquiries", label: "Enquiries", perm: "enquiries:read" },
       { href: "/admin/users", label: "Staff", perm: "users:read" },
       { href: "/admin/audit-logs", label: "Audit log", perm: "audit:read" },
       { href: "/admin/settings", label: "Settings", perm: null },

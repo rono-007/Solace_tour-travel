@@ -130,9 +130,9 @@ export default function EnquiriesPanel({
     <div className={styles.formGrid}>
       <div className={styles.panelHeader}>
         <div>
-          <h1>Enquiries & Outbox</h1>
+          <h1>Enquiries</h1>
           <p className={styles.panelSub}>
-            Review customer enquiries, update status, log staff notes, and monitor Resend email delivery jobs.
+            Open a request to update its status or add a note.
           </p>
         </div>
         <div className={styles.btnRow}>
@@ -142,10 +142,10 @@ export default function EnquiriesPanel({
             onChange={(e) => setStatusFilter(e.target.value)}
           >
             <option value="">All statuses</option>
-            <option value="new">new</option>
-            <option value="in_progress">in_progress</option>
-            <option value="quoted">quoted</option>
-            <option value="closed">closed</option>
+            <option value="new">New</option>
+            <option value="in_progress">In progress</option>
+            <option value="quoted">Quoted</option>
+            <option value="closed">Closed</option>
           </select>
           {canExport && (
             <a href="/api/admin/enquiries/export" target="_blank" rel="noreferrer" className={styles.btnSecondary}>
@@ -160,7 +160,7 @@ export default function EnquiriesPanel({
 
       {failedJobs.length > 0 && (
         <div className={styles.card}>
-          <h3>Failed Email Outbox Jobs ({failedJobs.length})</h3>
+          <h3>Failed deliveries ({failedJobs.length})</h3>
           {failedJobs.map((job) => (
             <div key={job.id} className={styles.panelHeader} style={{ padding: "8px 0", borderBottom: "1px solid #e7ebe4" }}>
               <div>
@@ -197,9 +197,9 @@ export default function EnquiriesPanel({
               >
                 <div className={styles.btnRow} style={{ justifyContent: "space-between" }}>
                   <strong>{item.contactName || item.customerName || "Customer"}</strong>
-                  <span className={styles.badge}>{item.status}</span>
+                  <span className={styles.badge}>{item.status?.replaceAll('_', ' ')}</span>
                 </div>
-                <small>{item.service} · {item.contactEmail || "WhatsApp/Email"}</small>
+                <small>{item.service} · {item.contactEmail || "WhatsApp"} {item.createdAt && `· ${new Date(item.createdAt * 1000).toLocaleDateString()}`}</small>
               </button>
             ))}
           </div>
@@ -212,7 +212,7 @@ export default function EnquiriesPanel({
             <div className={styles.formGrid}>
               <div className={styles.panelHeader}>
                 <div>
-                  <h2 style={{ margin: 0 }}>{selected.customerName || "Enquiry"}</h2>
+                  <h2 style={{ margin: 0 }}>{selected.contactName || selected.customerName || "Enquiry"}</h2>
                   <small>{selected.service} · {selected.customerEmail}</small>
                 </div>
                 {canWrite && (
@@ -222,10 +222,10 @@ export default function EnquiriesPanel({
                       value={nextStatus}
                       onChange={(e) => setNextStatus(e.target.value)}
                     >
-                      <option value="new">new</option>
-                      <option value="in_progress">in_progress</option>
-                      <option value="quoted">quoted</option>
-                      <option value="closed">closed</option>
+                      <option value="new">New</option>
+                      <option value="in_progress">In progress</option>
+                      <option value="quoted">Quoted</option>
+                      <option value="closed">Closed</option>
                     </select>
                     <button
                       type="button"
@@ -271,14 +271,14 @@ export default function EnquiriesPanel({
               </div>
 
               {outboxEvents.length > 0 && (
-                <div className={styles.card}>
-                  <h3>Email Delivery Audit Events</h3>
+                <details className={styles.card}>
+                  <summary>Delivery details</summary>
                   {outboxEvents.map((ev) => (
                     <div key={ev.id} style={{ padding: "6px 0", borderBottom: "1px solid #e7ebe4" }}>
                       <strong>{ev.status}</strong> · {ev.detail || ev.errorMessage || ""}
                     </div>
                   ))}
-                </div>
+                </details>
               )}
             </div>
           )}

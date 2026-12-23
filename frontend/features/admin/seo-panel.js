@@ -938,7 +938,7 @@ export default function SeoPanel({ staff, siteUrl = DEFAULT_SITE_ORIGIN }) {
               </p>
             </div>
             <div className={styles.btnRow}>
-              <Link href="/admin/settings" className={styles.btnSecondary}>
+              <Link href="/admin/settings#redirects" className={styles.btnSecondary}>
                 URL Redirects ({redirectsCount})
               </Link>
             </div>
