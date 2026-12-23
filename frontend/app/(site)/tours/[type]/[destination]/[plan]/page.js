@@ -169,6 +169,15 @@ export default async function PlanPage({ params, searchParams }) {
                   </span>
                 </p>
               )}
+
+              {tpl.showEnquirySidebar !== false && (
+                <div className={styles.mobileHeroCtaWrap}>
+                  <a href="#plan-enquiry" className={styles.mobileHeroCta}>
+                    <span>Plan this {record.days}-day trip</span>
+                    <span aria-hidden="true">↓</span>
+                  </a>
+                </div>
+              )}
             </div>
 
             <div className={styles.heroVisual}>
@@ -244,7 +253,7 @@ export default async function PlanPage({ params, searchParams }) {
             </div>
 
             {tpl.showEnquirySidebar !== false && (
-              <aside className={styles.sidebar}>
+              <aside id="plan-enquiry" className={styles.sidebar}>
                 <div className={styles.stickyPanel}>
                   <EnquiryForm
                     service="tour"

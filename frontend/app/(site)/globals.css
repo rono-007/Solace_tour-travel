@@ -50,6 +50,7 @@ body {
   font:
     15px DM,
     sans-serif;
+  overflow-x: clip;
 }
 a,
 button,
@@ -1138,11 +1139,21 @@ textarea {
     gap: 16px 12px;
     padding: 64px 6% 24px;
   }
+  .service-page {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
   .services span {
     justify-content: flex-start;
   }
 }
 @media (max-width: 650px) {
+  .wrap {
+    width: min(92%, 1240px);
+  }
+  .catalogue {
+    padding-block: 108px 48px;
+  }
   header {
     height: 61px;
     width: 89%;
@@ -1356,7 +1367,7 @@ textarea {
   top: 0;
 }
 .catalogue {
-  padding-block: 36px 64px;
+  padding-block: 128px 64px;
   min-height: 65vh;
 }
 .catalogue h1,

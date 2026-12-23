@@ -43,7 +43,7 @@
   z-index: 1;
   width: min(88%, 1240px);
   margin: 0 auto;
-  padding: 28px 0 76px;
+  padding: 118px 0 76px;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -333,6 +333,11 @@
     min-height: 290px;
   }
 
+  .heroInner {
+    padding: 108px 0 42px;
+    gap: 16px;
+  }
+
   .heroScrim {
     background: linear-gradient(
       180deg,
@@ -359,8 +364,33 @@
 
 @media (max-width: 640px) {
   .hero {
-    margin: 12px 12px 0;
+    margin: 10px 10px 0;
     border-radius: 20px;
+  }
+
+  .heroInner {
+    width: 92%;
+    padding: 96px 0 32px;
+  }
+
+  .heroTitle {
+    font-size: clamp(32px, 8.8vw, 44px);
+  }
+
+  .cabinTabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .cabinTabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cabinTab {
+    flex: none;
+    white-space: nowrap;
   }
 
   .specRow {
@@ -370,10 +400,10 @@
 
   .boardingTop,
   .boardingCard :global(.enquiry-panel) {
-    padding-inline: 20px;
+    padding-inline: 18px;
   }
 
   .boardingFoot {
-    margin-inline: 20px;
+    margin-inline: 18px;
   }
 }
