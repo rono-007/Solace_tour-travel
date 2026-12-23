@@ -12,6 +12,7 @@
   --border: rgba(21, 60, 48, 0.14);
   color: var(--accent);
   background: #faf9f5;
+  overflow-x: clip;
 }
 
 .plan[data-theme="alpine"] {
@@ -401,6 +402,7 @@
 
 .reading {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 28px;
   min-width: 0;
 }
@@ -411,6 +413,8 @@
   border: 1px solid var(--border);
   border-radius: 24px;
   padding: clamp(22px, 3vw, 34px);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .timelineHeader {
@@ -440,6 +444,33 @@
   margin: 0;
 }
 
+.timelineActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.expandAllBtn {
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.expandAllBtn:hover {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+
 .dayCount {
   padding: 6px 14px;
   border-radius: 999px;
@@ -454,6 +485,8 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 26px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .dayPill {
@@ -485,14 +518,16 @@
   padding: 0;
   margin: 0;
   position: relative;
+  min-width: 0;
 }
 
 .dayCard {
   position: relative;
   display: grid;
-  grid-template-columns: 44px 1fr;
+  grid-template-columns: 44px minmax(0, 1fr);
   gap: 18px;
   padding-bottom: 22px;
+  min-width: 0;
 }
 
 .dayCard:last-child {
@@ -528,7 +563,8 @@
     border-color 0.2s ease;
 }
 
-.dayCard:hover .dayMarker {
+.dayCard:hover .dayMarker,
+.dayCardOpen .dayMarker {
   background: var(--hero-grad);
   border-color: transparent;
   color: #faf9f5;
@@ -539,14 +575,58 @@
   border-radius: 16px;
   border: 1px solid var(--border);
   background: #ffffff;
+  min-width: 0;
   transition:
     border-color 0.2s ease,
     transform 0.2s ease;
 }
 
-.dayCard:hover .dayBody {
+.dayCard:hover .dayBody,
+.dayCardOpen .dayBody {
   border-color: var(--accent);
+}
+
+.dayCard:hover .dayBody {
   transform: translateY(-1px);
+}
+
+.dayToggle {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.dayToggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.dayToggleCopy {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+
+.dayChevron {
+  flex: none;
+  margin-top: 4px;
+  color: var(--accent);
+  opacity: 0.72;
+  transition: transform 0.2s ease;
+}
+
+.dayChevronOpen {
+  transform: rotate(180deg);
 }
 
 .dayMeta {
@@ -572,18 +652,44 @@
   background: var(--tint);
 }
 
-.dayBody h3 {
+.dayTitle {
+  display: block;
   font-family: Bask, serif;
   font-weight: 400;
-  font-size: 23px;
+  font-size: clamp(19px, 2.2vw, 23px);
   line-height: 1.25;
-  margin: 0 0 8px;
+  margin: 0;
+}
+
+.dayDetails {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
 }
 
 .dayBody p {
   margin: 0;
   font-size: 15px;
+  line-height: 1.6;
   opacity: 0.88;
+  overflow-wrap: anywhere;
+}
+
+.readMoreBtn {
+  margin-top: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.readMoreBtn:hover {
+  opacity: 0.8;
 }
 
 /* Inclusions & Exclusions Comparison */
@@ -708,6 +814,11 @@
   .content {
     margin-top: 20px;
     gap: 24px;
+  }
+
+  .sidebar {
+    order: -1;
+    min-width: 0;
   }
 
   .mobileHeroCtaWrap {
@@ -850,7 +961,7 @@
   }
 
   .dayCard {
-    grid-template-columns: 36px 1fr;
+    grid-template-columns: 36px minmax(0, 1fr);
     gap: 12px;
     padding-bottom: 16px;
   }
@@ -867,12 +978,12 @@
   }
 
   .dayBody {
-    padding: 14px 15px;
+    padding: 13px 15px;
     border-radius: 14px;
   }
 
-  .dayBody h3 {
-    font-size: 19.5px;
+  .dayTitle {
+    font-size: 19px;
   }
 
   .dayBody p {
@@ -898,7 +1009,9 @@
   .heroFrame img,
   .dayPill,
   .dayMarker,
-  .dayBody {
+  .dayBody,
+  .dayChevron,
+  .expandAllBtn {
     transition: none;
   }
 
