@@ -143,20 +143,25 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
       <div className={styles.splitLayout}>
         <div className={styles.card}>
           <h3>Layouts ({templates.length})</h3>
-          <div className={styles.listStack}>
+          <div className={styles.catDividerList}>
             {templates.map((tpl) => (
               <button
                 key={tpl.id}
                 type="button"
-                className={
-                  selectedId === tpl.id
-                    ? `${styles.listItem} ${styles.listItemActive}`
-                    : styles.listItem
+                className={styles.catListRow}
+                style={
+                  selectedId === tpl.id ? { background: "var(--pine-soft)" } : undefined
                 }
                 onClick={() => loadDetail(tpl.id)}
               >
-                <strong>{tpl.title}</strong>
-                <small>{tpl.hasUnpublishedChanges ? "Staged draft" : "Published"}</small>
+                <div className={styles.catRowBody}>
+                  <span className={styles.catRowTitle} style={{ fontSize: 16 }}>
+                    {tpl.title}
+                  </span>
+                  <span className={styles.catRowMeta}>
+                    {tpl.hasUnpublishedChanges ? "Draft changes waiting" : "Published"}
+                  </span>
+                </div>
               </button>
             ))}
           </div>
@@ -175,7 +180,7 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
                 <div className={styles.btnRow}>
                   {canWrite && (
                     <button type="button" className={styles.btnSecondary} disabled={busy} onClick={saveDraft}>
-                      Save Draft
+                      Save draft
                     </button>
                   )}
                   {canPublish && (
@@ -260,7 +265,7 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
                 <summary>Advanced appearance</summary>
                 <div className={styles.row3}>
                   <label className={styles.fieldLabel}>
-                    Default Theme
+                    Color theme
                     <select
                       className={styles.select}
                       value={tokens.defaultTheme || "solace"}
@@ -271,15 +276,15 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
                         })
                       }
                     >
-                      <option value="solace">solace</option>
-                      <option value="alpine">alpine</option>
-                      <option value="lagoon">lagoon</option>
-                      <option value="terracotta">terracotta</option>
-                      <option value="heritage">heritage</option>
+                      <option value="solace">Solace Pine</option>
+                      <option value="alpine">Alpine</option>
+                      <option value="lagoon">Lagoon</option>
+                      <option value="terracotta">Terracotta</option>
+                      <option value="heritage">Heritage</option>
                     </select>
                   </label>
                   <label className={styles.fieldLabel}>
-                    Accent Tone
+                    Accent tone
                     <select
                       className={styles.select}
                       value={tokens.accentTone || "forest"}
@@ -290,9 +295,9 @@ export default function TemplatesPanel({ staff, initialTemplateId = "" }) {
                         })
                       }
                     >
-                      <option value="forest">forest</option>
-                      <option value="bronze">bronze</option>
-                      <option value="ocean">ocean</option>
+                      <option value="forest">Forest</option>
+                      <option value="bronze">Warm Bronze</option>
+                      <option value="ocean">Ocean</option>
                     </select>
                   </label>
                   <label className={styles.fieldLabel}>

@@ -40,7 +40,7 @@ export default function SettingsPanel({ staff }) {
   const [notice, setNotice] = useState("");
   const [pendingRevalidate, setPendingRevalidate] = useState(null);
 
-  useAdminBreadcrumb("Settings", "Public Settings & Redirects");
+  useAdminBreadcrumb("Settings", "Business & redirects");
 
   async function loadAll() {
     setError("");
@@ -164,17 +164,31 @@ export default function SettingsPanel({ staff }) {
         <div className={styles.card}>
           <h2>Business details</h2>
           {settings.length > 0 && (
-            <div className={styles.listStack} style={{ marginBottom: 14 }}>
+            <div className={styles.catDividerList} style={{ marginBottom: 16 }}>
               {settings.map((s) => (
-                <div key={s.key} className={styles.listItem}>
-                  <div className={styles.btnRow} style={{ justifyContent: "space-between" }}>
-                    <strong>{ALLOWLIST_KEYS.find(item => item.key === s.key)?.label || s.key}</strong>
-                    <span className={s.isPublic ? styles.badgeLive : styles.badge}>
-                      {s.isPublic ? "Public" : "Internal"} · v{s.version}
+                <button
+                  key={s.key}
+                  type="button"
+                  className={styles.catListRow}
+                  style={
+                    editKey === s.key ? { background: "var(--pine-soft)" } : undefined
+                  }
+                  onClick={() => {
+                    setEditKey(s.key);
+                    setEditVal(String(s.value ?? ""));
+                    setEditPublic(Boolean(s.isPublic));
+                  }}
+                >
+                  <div className={styles.catRowBody}>
+                    <span className={styles.catRowTitle} style={{ fontSize: 16 }}>
+                      {ALLOWLIST_KEYS.find((item) => item.key === s.key)?.label || s.key}
                     </span>
+                    <span className={styles.catRowMeta}>{String(s.value ?? "") || "Not set"}</span>
                   </div>
-                  <small>{String(s.value ?? "")}</small>
-                </div>
+                  <span className={s.isPublic ? styles.badgeLive : styles.badge}>
+                    {s.isPublic ? "Public" : "Internal"}
+                  </span>
+                </button>
               ))}
             </div>
           )}
@@ -182,7 +196,7 @@ export default function SettingsPanel({ staff }) {
           {canSettings && (
             <form onSubmit={saveSetting} className={styles.formGrid}>
               <label className={styles.fieldLabel}>
-                Allowlisted Setting Key
+                Setting
                 <select
                   className={styles.select}
                   value={editKey}
@@ -196,7 +210,7 @@ export default function SettingsPanel({ staff }) {
                 >
                   {ALLOWLIST_KEYS.map((item) => (
                     <option key={item.key} value={item.key}>
-                      {item.label} ({item.key})
+                      {item.label}
                     </option>
                   ))}
                 </select>
@@ -222,11 +236,13 @@ export default function SettingsPanel({ staff }) {
                   checked={editPublic}
                   onChange={(e) => setEditPublic(e.target.checked)}
                 />
-                Expose via /api/v1/public-config allowlist
+                Show this detail on the public website
               </label>
-              <button type="submit" className={styles.btnPrimary} disabled={busy}>
-                Save Setting
-              </button>
+              <div>
+                <button type="submit" className={styles.btnPrimary} disabled={busy}>
+                  Save setting
+                </button>
+              </div>
             </form>
           )}
         </div>
@@ -268,31 +284,33 @@ export default function SettingsPanel({ staff }) {
                   </select>
                 </label>
               </div>
-              <button type="submit" className={styles.btnPrimary} disabled={busy}>
-                Add Redirect Rule
-              </button>
+              <div>
+                <button type="submit" className={styles.btnPrimary} disabled={busy}>
+                  Add redirect
+                </button>
+              </div>
             </form>
           )}
 
-          <div className={styles.listStack}>
+          <div className={styles.catDividerList}>
             {redirects.map((r) => (
-              <div key={r.id} className={styles.listItem}>
-                <div className={styles.panelHeader}>
-                  <div>
-                    <strong>{r.fromPath} → {r.toPath}</strong>
-                    <div><small>HTTP {r.statusCode} · {r.isActive ? "Active" : "Paused"}</small></div>
-                  </div>
-                  {canRedirects && (
-                    <button
-                      type="button"
-                      className={styles.btnDanger}
-                      disabled={busy}
-                      onClick={() => deleteRedirect(r.id)}
-                    >
-                      Remove
-                    </button>
-                  )}
+              <div key={r.id} className={`${styles.catListRow} ${styles.catListRowStatic}`}>
+                <div className={styles.catRowBody}>
+                  <strong>{r.fromPath} → {r.toPath}</strong>
+                  <span className={styles.catRowMeta}>
+                    {r.statusCode === 301 ? "Permanent (301)" : "Temporary (302)"} · {r.isActive ? "Active" : "Paused"}
+                  </span>
                 </div>
+                {canRedirects && (
+                  <button
+                    type="button"
+                    className={styles.btnDanger}
+                    disabled={busy}
+                    onClick={() => deleteRedirect(r.id)}
+                  >
+                    Remove
+                  </button>
+                )}
               </div>
             ))}
           </div>

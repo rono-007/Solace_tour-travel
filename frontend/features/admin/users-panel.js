@@ -15,6 +15,11 @@ const ROLES = [
   "viewer",
 ];
 
+function formatRoleLabel(roleSlug) {
+  if (roleSlug === "super_admin") return "Owner";
+  return String(roleSlug || "staff").replace(/_/g, " ");
+}
+
 export default function UsersPanel({ staff }) {
   const canManage = new Set(staff?.permissions || []).has("users:write");
   const [users, setUsers] = useState([]);
@@ -119,9 +124,9 @@ export default function UsersPanel({ staff }) {
     <div className={styles.formGrid}>
       <div className={styles.panelHeader}>
         <div>
-          <h1>Staff Users & Roles</h1>
+          <h1>Staff &amp; roles</h1>
           <p className={styles.panelSub}>
-            Manage staff accounts, roles, passwords, session revocation, and last-Super-Admin protection.
+            Manage team accounts, roles, passwords, and active sessions.
           </p>
         </div>
       </div>
@@ -132,7 +137,7 @@ export default function UsersPanel({ staff }) {
       <div className={styles.splitLayout}>
         {canManage && (
           <form className={styles.card} onSubmit={handleSubmit}>
-            <h2>{editing ? `Edit ${editing.email}` : "Provision Staff User"}</h2>
+            <h2>{editing ? `Edit ${editing.name || editing.email}` : "Add staff member"}</h2>
             <div className={styles.formGrid}>
               <label className={styles.fieldLabel}>
                 Email
@@ -146,7 +151,7 @@ export default function UsersPanel({ staff }) {
                 />
               </label>
               <label className={styles.fieldLabel}>
-                Full Name
+                Full name
                 <input
                   className={styles.input}
                   required
@@ -163,13 +168,13 @@ export default function UsersPanel({ staff }) {
                 >
                   {ROLES.map((r) => (
                     <option key={r} value={r}>
-                      {r}
+                      {formatRoleLabel(r)}
                     </option>
                   ))}
                 </select>
               </label>
               <label className={styles.fieldLabel}>
-                {editing ? "Reset Password (min 12 chars, optional)" : "Initial Password (min 12 chars, optional)"}
+                {editing ? "New password (optional, min 12 chars)" : "Password (optional, min 12 chars)"}
                 <input
                   className={styles.input}
                   type="password"
@@ -188,7 +193,7 @@ export default function UsersPanel({ staff }) {
               </label>
               <div className={styles.btnRow}>
                 <button type="submit" className={styles.btnPrimary} disabled={busy}>
-                  {editing ? "Save Changes" : "Create Staff User"}
+                  {editing ? "Save changes" : "Add staff member"}
                 </button>
                 {editing && (
                   <button
@@ -208,70 +213,85 @@ export default function UsersPanel({ staff }) {
         )}
 
         <div className={styles.card}>
-          <h2>Staff Directory ({users.length})</h2>
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Staff</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  {canManage && <th>Actions</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {users.map((u) => (
-                  <tr key={u.id}>
-                    <td>
-                      <strong>{u.name}</strong>
-                      <div style={{ fontSize: 12, color: "#526657" }}>{u.email}</div>
-                    </td>
-                    <td>{u.roleSlug || u.role}</td>
-                    <td>
-                      <span className={u.isActive ? styles.badgeLive : styles.badgeWarn}>
-                        {u.isActive ? "Active" : "Inactive"}
-                      </span>
-                    </td>
-                    {canManage && (
-                      <td>
-                        <div className={styles.btnRow}>
-                          <button
-                            type="button"
-                            className={styles.btnSecondary}
-                            onClick={() => {
-                              setEditing(u);
-                              setForm({
-                                email: u.email,
-                                name: u.name,
-                                roleSlug: u.roleSlug || u.role,
-                                isActive: Boolean(u.isActive),
-                                password: "",
-                              });
-                            }}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.btnSecondary}
-                            onClick={() => handleRevokeSessions(u.id)}
-                          >
-                            Revoke Sessions
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.btnDanger}
-                            onClick={() => handleDeleteUser(u.id)}
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <h2>Team directory ({users.length})</h2>
+          <div className={styles.catDividerList}>
+            {users.map((u) => {
+              const initials =
+                (u.name || u.email || "S")
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((p) => p[0]?.toUpperCase() || "")
+                  .join("") || "S";
+              return (
+                <div
+                  key={u.id}
+                  className={`${styles.catListRow} ${styles.catListRowStatic}`}
+                >
+                  <div className={styles.catRowLead}>
+                    <div
+                      className={styles.staffAvatar}
+                      style={{
+                        background: "var(--pine-soft)",
+                        color: "var(--pine)",
+                        borderColor: "var(--line)",
+                      }}
+                      aria-hidden="true"
+                    >
+                      {initials}
+                    </div>
+                    <div className={styles.catRowBody}>
+                      <div className={styles.catRowTitleLine}>
+                        <span className={styles.catRowTitle} style={{ fontSize: 17 }}>
+                          {u.name}
+                        </span>
+                        <span className={styles.badge}>
+                          {formatRoleLabel(u.roleSlug || u.role)}
+                        </span>
+                        <span className={u.isActive ? styles.badgeLive : styles.badgeWarn}>
+                          {u.isActive ? "Active" : "Inactive"}
+                        </span>
+                      </div>
+                      <span className={styles.catRowMeta}>{u.email}</span>
+                    </div>
+                  </div>
+                  {canManage && (
+                    <div className={styles.btnRow}>
+                      <button
+                        type="button"
+                        className={styles.btnSecondary}
+                        onClick={() => {
+                          setEditing(u);
+                          setForm({
+                            email: u.email,
+                            name: u.name,
+                            roleSlug: u.roleSlug || u.role,
+                            isActive: Boolean(u.isActive),
+                            password: "",
+                          });
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.btnGhost}
+                        onClick={() => handleRevokeSessions(u.id)}
+                      >
+                        Sign out devices
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.btnDanger}
+                        onClick={() => handleDeleteUser(u.id)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

@@ -9,6 +9,7 @@ import {
 } from "./admin-api";
 import { useAdminBreadcrumb, useAdminUnsavedGuard } from "./admin-context";
 import CmsReviewModal from "./cms-review-modal";
+import { convertImageToWebp } from "./convert-to-webp";
 import MediaPickerModal from "./media-picker";
 import RevalidatePendingBanner from "./revalidate-banner";
 import SeoFieldsEditor, { EMPTY_SEO } from "./seo-fields";
@@ -421,6 +422,7 @@ export default function TourCataloguePanel({
   const canReadDestinations = perms.has("destinations:read");
   const canWriteDestinations = perms.has("destinations:write");
   const canReadMedia = perms.has("media:read");
+  const canWriteMedia = perms.has("media:write");
 
   // Navigation screens:
   // "destinations" | "destination" | "tour-editor" | "destination-form" | "categories"
@@ -478,6 +480,8 @@ export default function TourCataloguePanel({
   const [notice, setNotice] = useState("");
   const [pendingRevalidate, setPendingRevalidate] = useState(null);
   const [pickerTarget, setPickerTarget] = useState(null); // "tourCover" | "tourGallery" | "tourOg" | "destCover"
+  const [coverUploading, setCoverUploading] = useState(false);
+  const [coverDragTarget, setCoverDragTarget] = useState("");
   const [unsavedPrompt, setUnsavedPrompt] = useState(null); // { label, onContinue, onSaveAndContinue }
 
   // Saved scroll positions to restore when navigating back
@@ -787,6 +791,93 @@ export default function TourCataloguePanel({
     }
     setScreen("tour-editor");
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  }
+
+  async function duplicateTour(sourceTourOrId) {
+    if (!canWriteTours) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const source =
+        typeof sourceTourOrId === "string"
+          ? hydrateTourForm(await adminApi(`/tours/${sourceTourOrId}`))
+          : { ...sourceTourOrId };
+      const copySuffix = Date.now().toString().slice(-4);
+      const duplicated = {
+        ...source,
+        id: null,
+        version: 1,
+        title: `${source.title || "Tour"} (Copy)`,
+        slug: `${(source.slug || slugifyLabel(source.title || "tour")).replace(/-copy(?:-\d+)?$/, "")}-copy-${copySuffix}`,
+        status: "draft",
+        hasUnpublishedChanges: false,
+        deletedAt: null,
+        updatedAt: null,
+      };
+      setTourLiveDetail(null);
+      setTourForm(duplicated);
+      setTourBaseline(makeBlankTour(selectedDestination, categories));
+      setTourSlugTouched(false);
+      setTourRevisions([]);
+      setTourErrors({});
+      setConflictReloadNeeded(false);
+      setTravellerRulesOpen(false);
+      setSeoOpen(false);
+      setRevisionsOpen(false);
+      if (duplicated.destinationId) {
+        setSelectedDestId(duplicated.destinationId);
+        setReturnTarget("destination");
+      }
+      setScreen("tour-editor");
+      setNotice("Duplicated into a new draft. Adjust the tour name or days, then click Save draft.");
+      if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+    } catch (e) {
+      setError(e.message || "Could not duplicate tour.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function uploadCoverPhotoDirect(file, target) {
+    if (!file || !canWriteMedia) return;
+    if (!file.type.startsWith("image/")) {
+      setError("Please drop or choose an image file (JPG, PNG, or WebP).");
+      return;
+    }
+    setCoverUploading(true);
+    setError("");
+    try {
+      const processed = await convertImageToWebp(file);
+      const fd = new FormData();
+      fd.append("file", processed.file);
+      fd.append("folder", target === "dest" ? "destinations" : "tours");
+      fd.append("kind", "cover");
+      const altBase = target === "dest" ? destForm.name : tourForm.title;
+      fd.append("alt", (altBase || "").trim() || processed.file.name);
+      fd.append("status", "published");
+      const created = await adminApi("/media", { method: "POST", body: fd });
+      if (created?.id) {
+        if (target === "dest") {
+          setDestForm((prev) => ({
+            ...prev,
+            coverImageId: created.id,
+            coverImageUrl: created.url,
+          }));
+        } else {
+          updateTourField({
+            coverImageId: created.id,
+            coverImageUrl: created.url,
+          });
+        }
+        setNotice("Cover photo uploaded and attached.");
+      }
+    } catch (e) {
+      setError(e.message || "Could not upload photo.");
+    } finally {
+      setCoverUploading(false);
+      setCoverDragTarget("");
+    }
   }
 
   function openDestinationForm(dest = null, returnTo = "destinations") {
@@ -1959,13 +2050,23 @@ export default function TourCataloguePanel({
                 }
 
                 return (
-                  <button
+                  <div
                     key={tour.id}
-                    type="button"
-                    className={styles.catListRow}
-                    onClick={() => openTourEditorById(tour.id, "destination")}
+                    className={`${styles.catListRow} ${styles.catListRowStatic}`}
                   >
-                    <div className={styles.catRowLead}>
+                    <button
+                      type="button"
+                      className={styles.catRowLead}
+                      style={{
+                        border: 0,
+                        background: "transparent",
+                        padding: 0,
+                        textAlign: "left",
+                        cursor: "pointer",
+                        color: "inherit",
+                      }}
+                      onClick={() => openTourEditorById(tour.id, "destination")}
+                    >
                       <CatalogueThumbnail
                         imageId={thumbId}
                         directUrl={thumbUrl}
@@ -2000,13 +2101,28 @@ export default function TourCataloguePanel({
                             : "Private & flexible"}
                         </span>
                       </div>
-                    </div>
+                    </button>
                     <div className={styles.catRowEnd}>
-                      <span className={styles.catRowChevron}>
+                      {canWriteTours && (
+                        <button
+                          type="button"
+                          className={styles.btnGhost}
+                          disabled={busy}
+                          onClick={() => duplicateTour(tour.id)}
+                          title="Create a new draft copy of this tour"
+                        >
+                          Duplicate
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={styles.btnSecondary}
+                        onClick={() => openTourEditorById(tour.id, "destination")}
+                      >
                         {canWriteTours ? "Edit →" : "View →"}
-                      </span>
+                      </button>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -2074,6 +2190,16 @@ export default function TourCataloguePanel({
             </div>
 
             <div className={styles.btnRow}>
+              {tourForm.id && canWriteTours && !tourForm.deletedAt && (
+                <button
+                  type="button"
+                  className={styles.btnGhost}
+                  disabled={busy}
+                  onClick={() => duplicateTour(tourForm)}
+                >
+                  Duplicate
+                </button>
+              )}
               {tourForm.id && (
                 <a
                   href={previewHref}
@@ -2597,7 +2723,27 @@ export default function TourCataloguePanel({
                 <span className={styles.fieldLabel} style={{ marginBottom: 6 }}>
                   Cover photo
                 </span>
-                <div className={styles.catCoverRow}>
+                <div
+                  className={styles.catCoverRow}
+                  style={
+                    coverDragTarget === "tour"
+                      ? { borderColor: "var(--pine)", background: "var(--pine-soft)" }
+                      : undefined
+                  }
+                  onDragOver={(e) => {
+                    if (!canWriteTours || !canWriteMedia) return;
+                    e.preventDefault();
+                    setCoverDragTarget("tour");
+                  }}
+                  onDragLeave={() => setCoverDragTarget("")}
+                  onDrop={(e) => {
+                    if (!canWriteTours || !canWriteMedia) return;
+                    e.preventDefault();
+                    const file = e.dataTransfer?.files?.[0];
+                    if (file) uploadCoverPhotoDirect(file, "tour");
+                    else setCoverDragTarget("");
+                  }}
+                >
                   <CatalogueThumbnail
                     imageId={tourForm.coverImageId}
                     directUrl={tourForm.coverImageUrl}
@@ -2607,23 +2753,43 @@ export default function TourCataloguePanel({
                   />
                   <div style={{ display: "grid", gap: 6, flex: 1 }}>
                     <span className={styles.catRowMeta}>
-                      {tourForm.coverImageId
-                        ? "Shown at the top of the tour page and on destination cards."
-                        : "No cover photo selected yet. A fallback landscape photo is shown."}
+                      {coverUploading
+                        ? "Uploading photo..."
+                        : tourForm.coverImageId
+                          ? "Shown at the top of the tour page. Drop a new image here to replace it."
+                          : "Drop an image here, upload directly, or pick from the library."}
                     </span>
                     {canWriteTours && (
                       <div className={styles.btnRow}>
+                        {canWriteMedia && (
+                          <label className={styles.btnSecondary} style={{ cursor: "pointer" }}>
+                            {coverUploading ? "Uploading..." : "Upload photo"}
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,image/avif"
+                              hidden
+                              disabled={coverUploading}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = "";
+                                if (file) uploadCoverPhotoDirect(file, "tour");
+                              }}
+                            />
+                          </label>
+                        )}
                         <button
                           type="button"
                           className={styles.btnSecondary}
+                          disabled={coverUploading}
                           onClick={() => setPickerTarget("tourCover")}
                         >
-                          {tourForm.coverImageId ? "Change cover photo" : "Choose cover photo"}
+                          {tourForm.coverImageId ? "Choose from library" : "Choose cover photo"}
                         </button>
                         {tourForm.coverImageId && (
                           <button
                             type="button"
                             className={styles.btnGhost}
+                            disabled={coverUploading}
                             onClick={() =>
                               updateTourField({ coverImageId: null, coverImageUrl: "" })
                             }
@@ -3267,7 +3433,27 @@ export default function TourCataloguePanel({
 
                 <div className={styles.fieldLabel}>
                   Cover photo
-                  <div className={styles.catCoverRow}>
+                  <div
+                    className={styles.catCoverRow}
+                    style={
+                      coverDragTarget === "dest"
+                        ? { borderColor: "var(--pine)", background: "var(--pine-soft)" }
+                        : undefined
+                    }
+                    onDragOver={(e) => {
+                      if (!canWriteMedia) return;
+                      e.preventDefault();
+                      setCoverDragTarget("dest");
+                    }}
+                    onDragLeave={() => setCoverDragTarget("")}
+                    onDrop={(e) => {
+                      if (!canWriteMedia) return;
+                      e.preventDefault();
+                      const file = e.dataTransfer?.files?.[0];
+                      if (file) uploadCoverPhotoDirect(file, "dest");
+                      else setCoverDragTarget("");
+                    }}
+                  >
                     <CatalogueThumbnail
                       imageId={destForm.coverImageId}
                       directUrl={destForm.coverImageUrl}
@@ -3275,12 +3461,29 @@ export default function TourCataloguePanel({
                       canReadMedia={canReadMedia}
                     />
                     <div className={styles.btnRow}>
+                      {canWriteMedia && (
+                        <label className={styles.btnSecondary} style={{ cursor: "pointer" }}>
+                          {coverUploading ? "Uploading..." : "Upload photo"}
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/avif"
+                            hidden
+                            disabled={coverUploading}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (file) uploadCoverPhotoDirect(file, "dest");
+                            }}
+                          />
+                        </label>
+                      )}
                       <button
                         type="button"
                         className={styles.btnSecondary}
+                        disabled={coverUploading}
                         onClick={() => setPickerTarget("destCover")}
                       >
-                        {destForm.coverImageId ? "Change photo" : "Choose photo"}
+                        {destForm.coverImageId ? "Library" : "Choose photo"}
                       </button>
                       {destForm.coverImageId && (
                         <button
