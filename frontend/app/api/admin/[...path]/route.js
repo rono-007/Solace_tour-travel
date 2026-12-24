@@ -10,6 +10,7 @@ const ALLOWED_ADMIN_ROUTES = [
   // Tour packages & revisions
   { methods: ["GET", "POST"], pattern: /^tours$/ },
   { methods: ["GET", "PATCH", "DELETE"], pattern: /^tours\/[0-9a-f-]{36}$/i },
+  { methods: ["DELETE"], pattern: /^tours\/[0-9a-f-]{36}\/permanent$/i },
   {
     methods: ["GET", "POST"],
     pattern: /^tours\/[0-9a-f-]{36}\/(publish|archive|restore|preview|revisions|revisions\/restore)$/i,
@@ -20,6 +21,7 @@ const ALLOWED_ADMIN_ROUTES = [
   { methods: ["GET", "POST"], pattern: /^destinations\/categories$/ },
   { methods: ["PATCH"], pattern: /^destinations\/categories\/[0-9a-f-]{36}$/i },
   { methods: ["PATCH", "DELETE"], pattern: /^destinations\/[0-9a-f-]{36}$/i },
+  { methods: ["DELETE"], pattern: /^destinations\/[0-9a-f-]{36}\/permanent$/i },
   { methods: ["POST"], pattern: /^destinations\/[0-9a-f-]{36}\/restore$/i },
 
   // Media library

@@ -478,6 +478,7 @@ export default function TourCataloguePanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [permanentDeleteModal, setPermanentDeleteModal] = useState(null);
   const [pendingRevalidate, setPendingRevalidate] = useState(null);
   const [pickerTarget, setPickerTarget] = useState(null); // "tourCover" | "tourGallery" | "tourOg" | "destCover"
   const [coverUploading, setCoverUploading] = useState(false);
@@ -1291,6 +1292,61 @@ export default function TourCataloguePanel({
     }
   }
 
+  function openPermanentDelete(kind, id, label) {
+    if (!id) return;
+    setError("");
+    setPermanentDeleteModal({
+      kind,
+      id,
+      label: label || (kind === "tour" ? "Untitled tour" : "Untitled destination"),
+      step: 1,
+      confirmInput: "",
+    });
+  }
+
+  async function confirmPermanentDelete() {
+    if (!permanentDeleteModal) return;
+    const { kind, id, label, confirmInput } = permanentDeleteModal;
+    if (confirmInput.trim() !== label.trim()) return;
+
+    setBusy(true);
+    setError("");
+    try {
+      const endpoint =
+        kind === "tour" ? `/tours/${id}/permanent` : `/destinations/${id}/permanent`;
+      await adminApi(endpoint, { method: "DELETE" });
+      await triggerFrontendRevalidate({ scope: "catalogue" });
+      await refreshLookups();
+      setPermanentDeleteModal(null);
+
+      if (kind === "tour") {
+        if (screen === "tour-editor") {
+          setTourForm(makeBlankTour());
+          setTourBaseline(makeBlankTour());
+          if (selectedDestId) {
+            await loadDestinationTours(selectedDestId);
+            setScreen("destination");
+          } else {
+            setScreen("destinations");
+          }
+        } else if (selectedDestId) {
+          await loadDestinationTours(selectedDestId);
+        }
+        setNotice("Tour permanently deleted from database.");
+      } else {
+        setDestForm(EMPTY_DESTINATION_FORM);
+        setDestBaseline(EMPTY_DESTINATION_FORM);
+        setSelectedDestId("");
+        setScreen("destinations");
+        setNotice("Destination permanently deleted from database.");
+      }
+    } catch (e) {
+      setError(e.message || `Could not permanently delete ${kind}.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleRestoreDeletedTour(id) {
     if (!canRestoreTours) return;
     setBusy(true);
@@ -2035,16 +2091,30 @@ export default function TourCataloguePanel({
                           </span>
                         </div>
                       </div>
-                      {canRestoreTours && (
-                        <button
-                          type="button"
-                          className={styles.btnSecondary}
-                          disabled={busy}
-                          onClick={() => handleRestoreDeletedTour(tour.id)}
-                        >
-                          Restore tour
-                        </button>
-                      )}
+                      <div className={styles.btnRow}>
+                        {canRestoreTours && (
+                          <button
+                            type="button"
+                            className={styles.btnSecondary}
+                            disabled={busy}
+                            onClick={() => handleRestoreDeletedTour(tour.id)}
+                          >
+                            Restore tour
+                          </button>
+                        )}
+                        {canWriteTours && (
+                          <button
+                            type="button"
+                            className={styles.btnDanger}
+                            disabled={busy}
+                            onClick={() =>
+                              openPermanentDelete("tour", tour.id, displayTitle)
+                            }
+                          >
+                            Delete permanently
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 }
@@ -3202,9 +3272,9 @@ export default function TourCataloguePanel({
                   </div>
                 )}
 
-                {tourForm.id && !tourForm.deletedAt && (canPublishTours || canWriteTours) && (
+                {tourForm.id && (canPublishTours || canWriteTours) && (
                   <div className={styles.btnRow} style={{ paddingTop: 6 }}>
-                    {canPublishTours && tourForm.status === "published" && (
+                    {!tourForm.deletedAt && canPublishTours && tourForm.status === "published" && (
                       <button
                         type="button"
                         className={styles.btnSecondary}
@@ -3214,14 +3284,26 @@ export default function TourCataloguePanel({
                         Archive tour (hide from site)
                       </button>
                     )}
+                    {!tourForm.deletedAt && canWriteTours && (
+                      <button
+                        type="button"
+                        className={styles.btnSecondary}
+                        disabled={busy}
+                        onClick={handleDeleteTour}
+                      >
+                        Move to deleted
+                      </button>
+                    )}
                     {canWriteTours && (
                       <button
                         type="button"
                         className={styles.btnDanger}
                         disabled={busy}
-                        onClick={handleDeleteTour}
+                        onClick={() =>
+                          openPermanentDelete("tour", tourForm.id, tourForm.title)
+                        }
                       >
-                        Delete tour
+                        Delete permanently
                       </button>
                     )}
                   </div>
@@ -3533,15 +3615,27 @@ export default function TourCataloguePanel({
             )}
           </section>
 
-          {destForm.id && !destForm.deletedAt && (
-            <div>
+          {destForm.id && (
+            <div className={styles.btnRow}>
+              {!destForm.deletedAt && (
+                <button
+                  type="button"
+                  className={styles.btnSecondary}
+                  disabled={busy}
+                  onClick={handleDeleteDestination}
+                >
+                  Move to deleted
+                </button>
+              )}
               <button
                 type="button"
                 className={styles.btnDanger}
                 disabled={busy}
-                onClick={handleDeleteDestination}
+                onClick={() =>
+                  openPermanentDelete("destination", destForm.id, destForm.name)
+                }
               >
-                Delete destination
+                Delete permanently
               </button>
             </div>
           )}
@@ -3769,6 +3863,129 @@ export default function TourCataloguePanel({
         }}
         lookups={{ destinations, categories }}
       />
+
+      {permanentDeleteModal && (
+        <div
+          className={styles.modalBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Permanent deletion confirmation"
+        >
+          <div className={styles.modalPanel} style={{ maxWidth: 500 }}>
+            {permanentDeleteModal.step === 1 ? (
+              <>
+                <h2 style={{ marginTop: 0 }}>
+                  Permanently delete{" "}
+                  {permanentDeleteModal.kind === "tour" ? "tour" : "destination"}?
+                </h2>
+                <p className={styles.panelSub} style={{ marginBottom: 14 }}>
+                  Step 1 of 2: Are you sure you want to completely delete{" "}
+                  <strong>{permanentDeleteModal.label}</strong> from the database?
+                  This removes the record and all saved revisions permanently and
+                  cannot be undone.
+                </p>
+                {error && (
+                  <div className={styles.alertError} role="alert" style={{ marginBottom: 14 }}>
+                    {error}
+                  </div>
+                )}
+                <div className={styles.btnRow} style={{ justifyContent: "flex-end" }}>
+                  <button
+                    type="button"
+                    className={styles.btnGhost}
+                    disabled={busy}
+                    onClick={() => {
+                      setError("");
+                      setPermanentDeleteModal(null);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.btnDanger}
+                    disabled={busy}
+                    onClick={() =>
+                      setPermanentDeleteModal((prev) =>
+                        prev ? { ...prev, step: 2 } : null,
+                      )
+                    }
+                  >
+                    Yes, continue to final verification
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2 style={{ marginTop: 0 }}>Final verification</h2>
+                <p className={styles.panelSub} style={{ marginBottom: 12 }}>
+                  Step 2 of 2: To confirm you really want to permanently delete this{" "}
+                  {permanentDeleteModal.kind}, type{" "}
+                  <strong>{permanentDeleteModal.label}</strong> below:
+                </p>
+                <label className={styles.fieldLabel} style={{ marginBottom: 14 }}>
+                  Confirm name
+                  <input
+                    className={styles.input}
+                    autoFocus
+                    value={permanentDeleteModal.confirmInput}
+                    disabled={busy}
+                    placeholder={permanentDeleteModal.label}
+                    onChange={(e) =>
+                      setPermanentDeleteModal((prev) =>
+                        prev ? { ...prev, confirmInput: e.target.value } : null,
+                      )
+                    }
+                  />
+                </label>
+                {error && (
+                  <div className={styles.alertError} role="alert" style={{ marginBottom: 14 }}>
+                    {error}
+                  </div>
+                )}
+                <div className={styles.btnRow} style={{ justifyContent: "flex-end" }}>
+                  <button
+                    type="button"
+                    className={styles.btnGhost}
+                    disabled={busy}
+                    onClick={() => {
+                      setError("");
+                      setPermanentDeleteModal((prev) =>
+                        prev ? { ...prev, step: 1, confirmInput: "" } : null,
+                      );
+                    }}
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.btnGhost}
+                    disabled={busy}
+                    onClick={() => {
+                      setError("");
+                      setPermanentDeleteModal(null);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.btnDanger}
+                    disabled={
+                      busy ||
+                      permanentDeleteModal.confirmInput.trim() !==
+                        permanentDeleteModal.label.trim()
+                    }
+                    onClick={confirmPermanentDelete}
+                  >
+                    {busy ? "Deleting..." : "Permanently delete from database"}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {unsavedPrompt && (
         <div

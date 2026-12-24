@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { createDb, type AppDatabase } from "../../database/client";
 import {
+  cmsMediaReferences,
   destinations,
   mediaAssets,
   tourCategories,
@@ -645,6 +646,45 @@ export async function softDeleteTourPackageService(
   await purgePublicEdgeCaches(c);
 
   return { deleted: true, version: deleted[0].version };
+}
+
+export async function hardDeleteTourPackageService(
+  c: Context<AppEnv>,
+  id: string,
+) {
+  const db = createDb(c.env.DB);
+  const existing = await findAdminPackageById(db, id, true);
+  if (!existing) throw new NotFoundError("Tour package not found.");
+
+  const now = Math.floor(Date.now() / 1000);
+
+  await db
+    .delete(cmsMediaReferences)
+    .where(
+      and(
+        eq(cmsMediaReferences.sourceType, "tour"),
+        eq(cmsMediaReferences.sourceId, id),
+      ),
+    );
+
+  const deleted = await db
+    .delete(tourPackages)
+    .where(eq(tourPackages.id, id))
+    .returning({ id: tourPackages.id });
+
+  if (!deleted[0]) throw new NotFoundError("Tour package not found.");
+
+  await recordAudit(c, db, {
+    action: "tour_package.permanent_delete",
+    resourceType: "tour_package",
+    resourceId: id,
+    changes: { title: existing.pkg.title, slug: existing.pkg.slug },
+  });
+
+  await bumpSyncVersions(db, ["tours"], now);
+  await purgePublicEdgeCaches(c);
+
+  return { deleted: true, permanent: true };
 }
 
 export async function restoreTourPackageService(

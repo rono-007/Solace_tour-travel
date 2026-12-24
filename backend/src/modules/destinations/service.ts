@@ -1,5 +1,11 @@
 import type { Context } from "hono";
+import { and, eq } from "drizzle-orm";
 import { createDb } from "../../database/client";
+import {
+  cmsMediaReferences,
+  destinations,
+  tourPackages,
+} from "../../database/schema";
 import type { AppEnv } from "../../types/env";
 import { ConflictError, NotFoundError } from "../../utils/errors";
 import { recordAudit } from "../audit/service";
@@ -254,6 +260,57 @@ export async function softDeleteDestinationService(
   await purgePublicEdgeCaches(c);
 
   return { deleted: true };
+}
+
+export async function hardDeleteDestinationService(
+  c: Context<AppEnv>,
+  id: string,
+) {
+  const db = createDb(c.env.DB);
+  const existing = await findDestinationById(db, id, true);
+  if (!existing) throw new NotFoundError("Destination not found.");
+
+  const referencedTour = await db
+    .select({ id: tourPackages.id })
+    .from(tourPackages)
+    .where(eq(tourPackages.destinationId, id))
+    .limit(1);
+
+  if (referencedTour[0]) {
+    throw new ConflictError(
+      "Cannot permanently delete destination while tour packages (including deleted ones) still reference it. Permanently delete or move those tours first.",
+    );
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+
+  await db
+    .delete(cmsMediaReferences)
+    .where(
+      and(
+        eq(cmsMediaReferences.sourceType, "destination"),
+        eq(cmsMediaReferences.sourceId, id),
+      ),
+    );
+
+  const deleted = await db
+    .delete(destinations)
+    .where(eq(destinations.id, id))
+    .returning({ id: destinations.id });
+
+  if (!deleted[0]) throw new NotFoundError("Destination not found.");
+
+  await recordAudit(c, db, {
+    action: "destination.permanent_delete",
+    resourceType: "destination",
+    resourceId: id,
+    changes: { name: existing.name, slug: existing.slug },
+  });
+
+  await bumpSyncVersions(db, ["destinations"], now);
+  await purgePublicEdgeCaches(c);
+
+  return { deleted: true, permanent: true };
 }
 
 export async function restoreDestinationService(

@@ -20,6 +20,7 @@ import {
   listDestinationsService,
   restoreDestinationService,
   softDeleteDestinationService,
+  hardDeleteDestinationService,
   updateCategoryService,
   updateDestinationService,
 } from "./service";
@@ -122,6 +123,17 @@ export function createAdminDestinationsRoutes() {
         : {};
       const restored = await restoreDestinationService(c, id, body.version);
       return ok(c, restored, 200, undefined, "no-store");
+    },
+  );
+
+  router.delete(
+    "/:id/permanent",
+    requirePermission("destinations:write"),
+    adminWriteLimit,
+    async (c) => {
+      const id = uuidSchema.parse(c.req.param("id"));
+      const result = await hardDeleteDestinationService(c, id);
+      return ok(c, result, 200, undefined, "no-store");
     },
   );
 

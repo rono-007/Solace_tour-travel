@@ -38,6 +38,7 @@ import {
   restoreTourPackageService,
   restoreTourRevisionService,
   softDeleteTourPackageService,
+  hardDeleteTourPackageService,
   updateTourPackageService,
 } from "./service";
 
@@ -390,6 +391,22 @@ export function createAdminToursRoutes() {
       const id = uuidSchema.parse(c.req.param("id"));
       const restored = await restoreTourPackageService(c, id);
       return ok(c, restored, 200, undefined, "no-store");
+    },
+  );
+
+  router.delete(
+    "/:id/permanent",
+    requirePermission("tours:write"),
+    rateLimitMiddleware({
+      bucket: "admin-write",
+      bindingName: "RL_ADMIN_WRITE",
+      maxRequests: 60,
+      windowSeconds: 60,
+    }),
+    async (c) => {
+      const id = uuidSchema.parse(c.req.param("id"));
+      const deleted = await hardDeleteTourPackageService(c, id);
+      return ok(c, deleted, 200, undefined, "no-store");
     },
   );
 
