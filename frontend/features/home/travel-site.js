@@ -696,13 +696,23 @@ export default function TravelSite({
                     : planCount === 1
                       ? "1 tour"
                       : "";
+              const searchQuery = (() => {
+                if (filter === null) return "";
+                const params = new URLSearchParams();
+                if (fromDate) params.set("date", fromDate);
+                if (toDate) params.set("to", toDate);
+                params.set("travellers", String(adults));
+                params.set("children", String(children));
+                params.set("infants", String(infants));
+                return `?${params.toString()}`;
+              })();
               return (
               <Link
                 className="card"
                 key={name}
                 data-reveal
                 style={{ "--reveal-delay": `${index * 45}ms` }}
-                href={`/tours/${type}/${slug}?date=${fromDate}&to=${toDate}&travellers=${adults}&children=${children}&infants=${infants}`}
+                href={`/tours/${type}/${slug}${searchQuery}`}
               >
                 <span className="photo">
                   <Media

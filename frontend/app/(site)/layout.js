@@ -2,6 +2,7 @@ import "./globals.css";
 import { draftMode } from "next/headers";
 import SiteHeader from "../../components/site-header";
 import SiteFooter from "../../components/site-footer";
+import ChatWidget from "../../components/chat-widget";
 import CatalogueSyncProvider from "../../features/catalogue/catalogue-sync-provider";
 import OfferDealBar from "../../features/promotions/offer-deal-bar";
 import OfferToast from "../../features/promotions/offer-toast";
@@ -63,6 +64,7 @@ export default async function SiteLayout({ children }) {
           appearance={appearance}
         />
         <OfferToast offer={offer} />
+        <ChatWidget number={number} />
       </CatalogueSyncProvider>
     </>
   );
