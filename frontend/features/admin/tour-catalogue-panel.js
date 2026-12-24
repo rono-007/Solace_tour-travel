@@ -2260,6 +2260,18 @@ export default function TourCataloguePanel({
             </div>
 
             <div className={styles.btnRow}>
+              {tourForm.id && canWriteTours && (
+                <button
+                  type="button"
+                  className={styles.btnDanger}
+                  disabled={busy}
+                  onClick={() =>
+                    openPermanentDelete("tour", tourForm.id, tourForm.title)
+                  }
+                >
+                  Delete
+                </button>
+              )}
               {tourForm.id && canWriteTours && !tourForm.deletedAt && (
                 <button
                   type="button"
@@ -3351,29 +3363,43 @@ export default function TourCataloguePanel({
               </div>
             </div>
 
-            {destForm.deletedAt ? (
-              <button
-                type="button"
-                className={styles.btnPrimary}
-                disabled={busy}
-                onClick={handleRestoreDestination}
-              >
-                Restore destination
-              </button>
-            ) : (
-              <button
-                type="button"
-                className={styles.btnPrimary}
-                disabled={busy}
-                onClick={() => saveDestinationForm()}
-              >
-                {busy
-                  ? "Saving..."
-                  : destForm.id
-                    ? "Save destination"
-                    : "Create destination"}
-              </button>
-            )}
+            <div className={styles.btnRow}>
+              {destForm.id && (
+                <button
+                  type="button"
+                  className={styles.btnDanger}
+                  disabled={busy}
+                  onClick={() =>
+                    openPermanentDelete("destination", destForm.id, destForm.name)
+                  }
+                >
+                  Delete
+                </button>
+              )}
+              {destForm.deletedAt ? (
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  disabled={busy}
+                  onClick={handleRestoreDestination}
+                >
+                  Restore destination
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  disabled={busy}
+                  onClick={() => saveDestinationForm()}
+                >
+                  {busy
+                    ? "Saving..."
+                    : destForm.id
+                      ? "Save destination"
+                      : "Create destination"}
+                </button>
+              )}
+            </div>
           </div>
 
           <section className={styles.catGroupCard}>
