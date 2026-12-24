@@ -1389,7 +1389,7 @@ export default function TourCataloguePanel({
     }
   }
 
-  async function saveDestinationForm({ afterSave = null } = {}) {
+  async function saveDestinationForm({ statusOverride = null, afterSave = null } = {}) {
     if (!canWriteDestinations) return false;
     const errs = validateDestinationForm(destForm);
     if (Object.keys(errs).length > 0) {
@@ -1398,6 +1398,8 @@ export default function TourCataloguePanel({
       setUnsavedPrompt(null);
       return false;
     }
+
+    const nextStatus = statusOverride || destForm.status || "draft";
 
     setBusy(true);
     setError("");
@@ -1413,7 +1415,7 @@ export default function TourCataloguePanel({
         description: destForm.description.trim(),
         coverImageId: destForm.coverImageId || null,
         seo: destForm.seo,
-        status: destForm.status,
+        status: nextStatus,
       };
       let saved;
       if (!destForm.id) {
@@ -1437,7 +1439,15 @@ export default function TourCataloguePanel({
 
       if (reval.ok) {
         setPendingRevalidate(null);
-        setNotice(destForm.id ? "Destination updated." : "Destination added.");
+        setNotice(
+          nextStatus === "published"
+            ? "Destination published live."
+            : nextStatus === "draft"
+              ? "Destination saved as draft."
+              : destForm.id
+                ? "Destination updated."
+                : "Destination added.",
+        );
       } else {
         setPendingRevalidate({
           options: revalOpts,
@@ -1467,6 +1477,40 @@ export default function TourCataloguePanel({
           : e.message || "Could not save destination.",
       );
       return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function publishDestinationQuick(dest) {
+    if (!dest?.id || !canWriteDestinations) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await adminApi(`/destinations/${dest.id}`, {
+        method: "PATCH",
+        body: { version: dest.version, status: "published" },
+      });
+      const revalOpts = { scope: "catalogue" };
+      const reval = await triggerFrontendRevalidate(revalOpts);
+      await refreshLookups();
+      if (reval.ok) {
+        setPendingRevalidate(null);
+        setNotice(`${dest.name} is now published live.`);
+      } else {
+        setPendingRevalidate({
+          options: revalOpts,
+          error: reval.error,
+          label: "Published · refresh pending",
+        });
+      }
+    } catch (e) {
+      setError(
+        e.status === 409
+          ? "Someone else updated this destination. Refresh and try again."
+          : e.message || "Could not publish destination.",
+      );
     } finally {
       setBusy(false);
     }
@@ -1987,6 +2031,18 @@ export default function TourCataloguePanel({
                       Edit destination
                     </button>
                   )}
+                  {canWriteDestinations &&
+                    !selectedDestination.deletedAt &&
+                    selectedDestination.status !== "published" && (
+                      <button
+                        type="button"
+                        className={styles.btnPrimary}
+                        disabled={busy}
+                        onClick={() => publishDestinationQuick(selectedDestination)}
+                      >
+                        {busy ? "Publishing..." : "Publish destination"}
+                      </button>
+                    )}
                 </div>
                 <div className={styles.catRowMeta}>
                   {[
@@ -3357,6 +3413,19 @@ export default function TourCataloguePanel({
                     ? `Edit ${destForm.name || "destination"}`
                     : "Add destination"}
                 </h2>
+                <span
+                  className={
+                    destForm.status === "published"
+                      ? styles.badgeLive
+                      : styles.badgeDraft
+                  }
+                >
+                  {destForm.status === "published"
+                    ? "Published"
+                    : destForm.status === "archived"
+                      ? "Archived"
+                      : "Draft"}
+                </span>
                 {isDestDirty && (
                   <span className={styles.badgeDraft}>Unsaved changes</span>
                 )}
@@ -3386,18 +3455,28 @@ export default function TourCataloguePanel({
                   Restore destination
                 </button>
               ) : (
-                <button
-                  type="button"
-                  className={styles.btnPrimary}
-                  disabled={busy}
-                  onClick={() => saveDestinationForm()}
-                >
-                  {busy
-                    ? "Saving..."
-                    : destForm.id
-                      ? "Save destination"
-                      : "Create destination"}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    disabled={busy}
+                    onClick={() => saveDestinationForm({ statusOverride: "draft" })}
+                  >
+                    {busy ? "Saving..." : "Save draft"}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.btnPrimary}
+                    disabled={busy}
+                    onClick={() => saveDestinationForm({ statusOverride: "published" })}
+                  >
+                    {busy
+                      ? "Publishing..."
+                      : destForm.status === "published"
+                        ? "Update live"
+                        : "Publish live"}
+                  </button>
+                </>
               )}
             </div>
           </div>
